@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+@theme {
+  /* Palette — Inspired by Indian terracotta, raw silk, sandstone & deep indigo-peacock */
+  --color-ivory: #faf7f2;
+  --color-linen: #f2ece1;
+  --color-sand: #e8e0d4;
+  --color-sand-dark: #d7ccb9;
+  --color-espresso: #1e1a16;
+  --color-teak: #2a241e;
+  --color-bark: #52493f;
+  --color-muted: #7a6f62;
+
+  --color-terracotta: #b8502c;
+  --color-terracotta-dark: #963e1f;
+  --color-terracotta-soft: #f7e6de;
+
+  --color-forest: #1f3b34;
+  --color-forest-dark: #162b26;
+  --color-forest-soft: #e2ece8;
+
+  --color-zari: #b88b4a;
+  --color-zari-soft: #f4ebd9;
+
+  /* Typography */
+  --font-display: "Fraunces", "Noto Sans Gujarati", "Noto Sans Devanagari", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Gujarati", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-devanagari: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif;
+  --font-gujarati: "Noto Sans Gujarati", "Plus Jakarta Sans", sans-serif;
+
+  /* Shadows — warm, soft, ambient */
+  --shadow-soft: 0 2px 10px -2px rgba(30, 26, 22, 0.04), 0 12px 32px -12px rgba(30, 26, 22, 0.07);
+  --shadow-card: 0 1px 2px rgba(30, 26, 22, 0.04), 0 16px 40px -18px rgba(30, 26, 22, 0.12);
+  --shadow-lift: 0 8px 20px -6px rgba(30, 26, 22, 0.08), 0 28px 56px -18px rgba(30, 26, 22, 0.18);
+  --shadow-hero: 0 24px 64px -20px rgba(30, 26, 22, 0.22), 0 4px 16px -4px rgba(30, 26, 22, 0.06);
+
+  /* Border Radius */
+  --radius-card: 1.25rem;
+  --radius-arch: 999px 999px 28px 28px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory);
+    color: var(--color-espresso);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 40, "WONK" 0;
+  }
+
+  /* Comfortable Indic glyph spacing so matras never clip */
+  html[lang="gu"] body,
+  html[lang="hi"] body {
+    line-height: 1.62;
+  }
+
+  html[lang="gu"] h1,
+  html[lang="gu"] h2,
+  html[lang="gu"] h3,
+  html[lang="hi"] h1,
+  html[lang="hi"] h2,
+  html[lang="hi"] h3 {
+    font-family: var(--font-display);
+    line-height: 1.24;
+  }
+
+  /* Accessible visible focus ring */
+  :focus-visible {
+    outline: 2px solid var(--color-terracotta);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+/* Subtle handmade-paper grain texture for editorial warmth */
+.paper-grain {
+  background-image: radial-gradient(rgba(30, 26, 22, 0.032) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* Subtle Indian lattice hairline backdrop */
+.jaali-pattern {
+  background-image:
+    linear-gradient(45deg, rgba(184, 139, 74, 0.07) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(184, 139, 74, 0.07) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(184, 139, 74, 0.07) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(184, 139, 74, 0.07) 75%);
+  background-size: 28px 28px;
+  background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+}
+
+/* True 3D helpers */
+.perspective-stage {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+/* Arch frame inspired by traditional Indian jharokha silhouettes */
+.arch-frame {
+  border-radius: 260px 260px 28px 28px;
+}
+
+/* Subtle shimmer for skeletons */
+@keyframes warm-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-warm {
+  background: linear-gradient(90deg, #f2ece1 25%, #e8dfd0 50%, #f2ece1 75%);
+  background-size: 200% 100%;
+  animation: warm-shimmer 1.8s ease-in-out infinite;
+}
+
+/* Clean custom range slider for pricing preview */
+input[type="range"].craft-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #e8e0d4;
+  outline: none;
+}
+
+input[type="range"].craft-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #b8502c;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(30, 26, 22, 0.2);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+input[type="range"].craft-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].craft-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #b8502c;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(30, 26, 22, 0.2);
+  cursor: pointer;
+}
