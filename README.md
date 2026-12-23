@@ -2,115 +2,171 @@
 
 **Connecting Artisans, Crafts & Markets — Beyond the Fair**
 
-KalaSangam is an AI-assisted digital marketplace designed to help traditional and marginalized artisans reach buyers throughout the year, beyond seasonal fairs and exhibitions.
+> **AI-Assisted Artisan Commerce Platform**
 
-The platform brings together marketplace discovery, product cataloging, product-image workflows, multilingual product input, bulk purchasing, and buyer–artisan negotiation. Some AI integrations are optional, and the pricing assistant currently uses demo frontend calculations rather than live market data.
+**🧑‍🎨 Artisan → ✨ Create → 🤖 AI-Assisted Listing → 🛍️ Marketplace → 🤝 Negotiate → 📦 Sell**
 
-## 🎯 Problem
+## 🌍 The Problem
 
-Traditional and marginalized artisans can face:
+Traditional and marginalized artisans can face barriers to reaching buyers beyond local markets and seasonal fairs:
 
-- Limited access to year-round markets and dependence on seasonal exhibitions
-- Difficulty preparing professional product photographs
+- Limited access to year-round markets and regional buyers
+- Time-consuming cataloging and product photography
 - Language and digital-literacy barriers
-- Time-consuming product cataloging
-- Difficulty estimating competitive prices
-- Limited access to B2B and bulk buyers outside their local region
+- Difficulty assessing prices and reaching bulk buyers
 
-## 💡 Solution
+## 💡 Our Solution — KalaSangam
 
-KalaSangam combines a digital marketplace with business tools for artisans. Artisans can create product listings using image and voice-based workflows, while buyers can discover crafts by category, material, and region.
+KalaSangam brings a craft marketplace and practical digital tools together for artisan businesses. Artisans can prepare listings using image, voice, or text workflows, while buyers discover products by craft, category, material, and region—and purchase directly or start a bulk offer and negotiation.
 
-The marketplace supports direct and bulk purchasing, with product-level offer and negotiation workflows.
+> **From a regional-language product idea to a market-ready digital listing — KalaSangam helps artisans create, present, discover, negotiate and sell beyond seasonal fairs.**
 
-## ✨ Key Features
+```text
+VOICE / IMAGE / TEXT
+        ↓
+AI-ASSISTED PRODUCT READINESS
+        ↓
+SMART CATALOG
+        ↓
+MARKETPLACE DISCOVERY
+        ↓
+B2C / B2B COMMERCE
+        ↓
+NEGOTIATION / PURCHASE
+        ↓
+ORDER
+```
+
+The goal is to support year-round digital market access—not only sales at seasonal exhibitions.
+
+## ✨ What Makes KalaSangam Different?
+
+| ✨ Capability | 🎯 Value |
+|---|---|
+| Artisan-First Design | Built around artisan business workflows |
+| AI Product Readiness | Helps turn product input into marketplace-ready content |
+| Smart Image Studio | Improves product presentation |
+| Voice-to-Catalog | Reduces language and digital-literacy barriers |
+| Pricing Decision Support | Helps artisans make informed pricing decisions |
+| B2C + B2B Marketplace | Supports individual and bulk commerce |
+| Regional Discovery | Helps buyers discover crafts by region and category |
+| Business Profiles | Gives artisans a professional marketplace identity |
+
+## 🤖 AI-Powered Workflows
+
+### 01 — 🖼️ AI Image Studio
+
+```text
+Raw Image → Product Isolation → Background & Lighting → Market-Ready Visual
+```
+
+When available, the optional Python service uses BiRefNet for subject segmentation and OpenCV for image processing. A local canvas workflow is available in the frontend when the service is offline. The workflow is intended to improve presentation while retaining visible product detail; artisans should review results before publishing.
+
+### 02 — 🎙️ AI Auto-Cataloger
+
+```text
+Voice / Text → Browser Speech Recognition → Structured Product Data
+             → Local Extraction / Optional Gemini → English + Hindi Catalog
+```
+
+Speech recognition depends on browser support and permissions; text input remains available. Product details can be structured locally or with optional Gemini assistance, with English and Hindi catalog content.
+
+### 03 — 💰 Pricing Assistant
+
+```text
+Product + Cost Inputs + Available Catalog Prices → Suggested Pricing Range
+```
+
+The assistant uses transparent client-side cost calculations and available KalaSangam catalog listings as a benchmark. It does not use a live ML pricing model or external market-intelligence service, and its suggested range is not a guaranteed market price.
+
+## 🛍️ Marketplace Experience
 
 ### For Artisans
 
-- Artisan dashboard, product management, inventory, and stock tracking
-- AI Image Studio with image-processing workflows for background and lighting adjustments
-- Voice-based catalog input using browser speech recognition where supported
-- Optional Gemini-assisted catalog extraction and English/Hindi descriptions, with a local extraction fallback
-- Pricing Assistant with demo frontend recommendations; live market-intelligence data is not connected
-- Minimum Order Quantity (MOQ) and quantity-based bulk pricing
-- Buyer offers and negotiation workflows
-- Public artisan business profiles
+- Create and manage product listings
+- Track inventory and stock
+- Set Minimum Order Quantity (MOQ) and quantity-based bulk prices
+- Review buyer offers and negotiate
+- Manage orders and a public business profile
 
 ### For Buyers
 
-- Marketplace search and discovery by category, craft, material, and region
-- Product details with artisan information
-- Direct purchase, bulk orders, and target-price requests
-- Cart, checkout, and order status/history
-- Saved products and deal history
-
-### AI-Assisted Workflows
-
-**AI Image Studio**
+- Discover products by category, craft, material, and region
+- Search and filter marketplace listings
+- View product and artisan details
+- Purchase directly or submit a bulk quote/target-price request
+- Use cart and checkout
+- Review orders, saved products, and deals
 
 ```text
-Product Image → Background / Lighting Processing → Product Presentation
+🛒 B2C
+Discover → Select → Purchase → Track
+
+🏢 B2B
+Discover → Bulk Requirement → Offer → Negotiation → Order
 ```
 
-The optional Python image service uses BiRefNet and OpenCV. The frontend also has a local image-processing fallback.
+## 🔄 End-to-End Platform Flow
 
-**AI Auto-Cataloger**
-
-```text
-Voice or Text Input → Speech Recognition (supported browsers) → Structured Product Details
-→ Optional Gemini-Assisted English/Hindi Catalog Content
+```mermaid
+flowchart LR
+    A[Artisan] --> B[Product image, voice, or text]
+    B --> C[Image and catalog workflows]
+    C --> D[Product listing]
+    D --> E[Marketplace]
+    E --> F[Buyer discovery]
+    F --> G{Purchase path}
+    G --> H[Direct purchase]
+    G --> I[Bulk offer and negotiation]
+    H --> J[Order]
+    I --> J
 ```
-
-When Gemini is unavailable, the cataloger can use its local deterministic extraction flow.
-
-**AI Pricing Assistant**
-
-The current pricing assistant displays demo frontend calculations and market insights. It is not connected to a live market-intelligence API.
 
 ## 🏗️ System Architecture
 
-```text
-Artisans and Buyers
-        │
-        ▼
-Frontend — React, Vite, Tailwind CSS
-        │ REST API
-        ▼
-Backend — Node.js, Express
-   ├── Supabase — PostgreSQL, Authentication, Storage
-   ├── Optional Gemini integration — catalog workflows
-   └── Optional image services
-        ├── Python, FastAPI, BiRefNet, OpenCV
-        └── Existing server/ image-processing component
+**KalaSangam connects the user experience, commerce layer, AI workflows and data infrastructure into one platform.**
 
-Marketplace: Product Discovery → Purchase / Bulk Order / Negotiation → Orders
+Frontend → Backend → Supabase → AI Services
+
+```mermaid
+flowchart LR
+    U[Artisans and buyers] --> FE[React and Vite frontend]
+    FE -->|REST| BE[Node.js and Express backend]
+    BE --> DB[Supabase PostgreSQL]
+    BE --> AUTH[Supabase Authentication]
+    BE --> STORE[Supabase Storage]
+    BE -. optional catalog generation .-> GEM[Gemini API]
+    BE -. optional image processing .-> AI[Python and FastAPI]
+    AI --> MODEL[BiRefNet and OpenCV]
 ```
+
+The repository also contains `server/`, a separate Express image-processing component with a background-removal endpoint. It is distinct from the main backend and optional for the primary frontend/backend workflow.
 
 ## 🛠️ Technology Stack
 
-| Layer | Technology |
+| Layer | Technologies |
 |---|---|
-| Frontend | React, Vite, Tailwind CSS |
-| Backend API | Node.js, Express |
-| Database | Supabase PostgreSQL |
-| Authentication | Supabase Authentication |
-| File storage | Supabase Storage |
-| AI image service | Python, FastAPI, BiRefNet, OpenCV |
-| Speech input | Browser Web Speech API |
+| ⚛️ Frontend | React, Vite, Tailwind CSS |
+| ⚙️ Backend | Node.js, Express |
+| 🗄️ Database | Supabase PostgreSQL |
+| 🔐 Authentication | Supabase Authentication |
+| ☁️ Storage | Supabase Storage |
+| 🤖 AI image service | Python, FastAPI, BiRefNet, OpenCV |
+| 🎙️ Speech input | Browser Web Speech API |
 | Catalog generation | Optional Gemini API integration |
-| API communication | REST |
+| 💰 Pricing | Client-side cost-plus and catalog-price calculations |
+| Communication | REST APIs |
 
 ## 📁 Project Structure
 
 ```text
 KalaSangam/
-├── frontend/       # React + Vite web application
-├── backend/        # Node.js + Express REST API
-├── ai-service/     # Python + FastAPI image-processing service
-├── server/         # Existing image-processing/server component
+├── frontend/
+├── backend/
+├── ai-service/
+├── server/
 ├── .gitignore
-├── README.md
-└── .env.example files
+└── README.md
 ```
 
 ## 🚀 Getting Started
@@ -145,12 +201,12 @@ npm install
 
 ### 4. Install AI service dependencies
 
-Create and activate a Python virtual environment, then install the requirements:
-
 ```bash
 cd ../ai-service
 python -m venv .venv
 ```
+
+Activate the virtual environment, then install requirements.
 
 On Windows PowerShell:
 
@@ -164,25 +220,30 @@ On macOS or Linux:
 source .venv/bin/activate
 ```
 
-Then install dependencies:
+Install the requirements:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
+The separate `server/` component can be installed from its directory when needed:
+
+```bash
+cd ../server
+npm install
+```
+
 ### 5. Configure environment variables
 
-Copy the example files and replace placeholders with values appropriate for your environment:
+Copy the relevant example file to `.env` and replace placeholders locally:
 
 ```text
 frontend/.env.example → frontend/.env
 backend/.env.example  → backend/.env
-server/.env.example   → server/.env (if using that component)
+server/.env.example   → server/.env (if using server/)
 ```
 
-Only configure variables required by the service you run. The AI service also supports optional environment overrides for its allowed origins and model identifier.
-
-Never commit `.env` files or private credentials. Use only a Supabase anon/publishable key in the frontend; keep private API credentials on the server side.
+Only configure variables needed by the services you run. The AI service's origin and model settings are optional environment overrides.
 
 ### 6. Run the backend
 
@@ -193,7 +254,9 @@ cd backend
 npm run dev
 ```
 
-The backend defaults to `http://localhost:5000`. Its health endpoint is `http://localhost:5000/api/health`.
+Backend: `http://localhost:5000`
+
+Health check: `http://localhost:5000/api/health`
 
 ### 7. Run the frontend
 
@@ -204,7 +267,7 @@ cd frontend
 npm run dev
 ```
 
-The frontend defaults to `http://localhost:5173`.
+Frontend: `http://localhost:5173`
 
 ### 8. Run the AI service
 
@@ -215,43 +278,72 @@ cd ai-service
 uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
-The AI service defaults to `http://localhost:8001`. If enabled, set the backend's `AI_SERVICE_URL` to the service URL.
+AI service: `http://localhost:8001`. If enabled, set the backend's `AI_SERVICE_URL` to this address.
 
-The repository also includes an existing `server/` component with its own package and environment template. Use that component only when its image-processing functionality is needed.
+### Optional image-processing server
+
+The separate `server/` component exposes its own background-removal endpoint. To run it, configure its environment as needed, then use:
+
+```bash
+cd server
+npm run dev
+```
+
+It defaults to port `3001` and is separate from the primary frontend/backend flow.
 
 ## 🔐 Security
 
-- Never commit `.env` files.
-- Never expose a Supabase service-role key in the frontend.
-- Use only the appropriate public/anon Supabase key on the client side.
-- Keep Gemini and other private API credentials on the server side.
-- Do not commit database passwords, OAuth secrets, access tokens, private keys, or certificates.
-- Keep `.env.example` files limited to placeholders.
+- 🔐 **Never commit secrets.** Local `.env` files are excluded from Git.
+- 🔐 **Never expose Supabase service-role keys** in frontend code.
+- 🔐 **Keep private API credentials server-side.** Use only the appropriate public/anon Supabase key on the client.
+- 🔐 **Use `.env.example` placeholders** to document configuration safely.
+- 🔐 **Protect OAuth and database credentials.** Do not commit passwords, tokens, private keys, or certificates.
 
-## 🌍 Project Impact
+## 🌱 Impact
 
-KalaSangam is designed to help artisans:
+KalaSangam aims to make year-round digital commerce more accessible by reducing listing effort and language barriers, improving product presentation, and helping artisans reach B2C and B2B buyers beyond their local regions.
 
-**Create → Catalog → Price → Discover Buyers → Negotiate → Sell**
+```text
+🧑‍🎨 Artisan
+        ↓
+📸 Better Product Presentation
+        ↓
+🌐 Better Discoverability
+        ↓
+🤝 Wider Buyer Reach
+        ↓
+🛍️ More Market Opportunities
+        ↓
+🌱 Sustainable Artisan Commerce
+```
 
-The project aims to reduce digital and language barriers, improve product visibility, and provide artisans with year-round access to B2C and B2B markets.
+The platform is designed to create opportunities for sustainable artisan commerce; it does not guarantee income or sales outcomes.
 
 ## 🔮 Future Scope
 
-- Support for additional Indian regional languages
-- Market-data-driven pricing
-- Integrated payments and logistics
-- Institutional and government procurement
-- AI-powered recommendations and personalization
-- Wider rural artisan onboarding
+**🌱 Now**
 
-## 🏆 Hackathon Context
+Core marketplace and artisan workflows.
 
-KalaSangam was developed for the Hack-A-Throne MSU hackathon under the problem statement:
+**🚀 Next**
 
-**AI-Driven Market Linkage and Smart Cataloging Mobile Application for Marginalized Artisans**
+More regional languages, advanced pricing, and payments/logistics.
 
-The project focuses on accessible digital workflows, AI-assisted cataloging and product presentation, and marketplace connectivity.
+**🌍 Future**
+
+Institutional and government procurement, personalization, and wider rural artisan onboarding.
+
+## 🏆 Hack-A-Throne MSU
+
+**Problem Statement #9**
+
+> **AI-Driven Market Linkage and Smart Cataloging Mobile Application for Marginalized Artisans**
+
+KalaSangam addresses this challenge with marketplace discovery, artisan listing tools, and optional AI-assisted catalog and image workflows. Its goal is to connect artisans with buyers beyond seasonal events while supporting both individual and bulk commerce.
+
+**Team:** CraftNova
+
+**Project:** KalaSangam
 
 ## 👥 Team
 
