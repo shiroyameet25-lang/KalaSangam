@@ -5,6 +5,13 @@ import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
 import { FadeUp } from '../common/MotionPrimitives';
 
+const VISUAL_FADE_STYLE = {
+  WebkitMaskImage:
+    'linear-gradient(to right, #000 0%, #000 72%, rgba(0, 0, 0, 0.82) 82%, rgba(0, 0, 0, 0.35) 94%, transparent 100%)',
+  maskImage:
+    'linear-gradient(to right, #000 0%, #000 72%, rgba(0, 0, 0, 0.82) 82%, rgba(0, 0, 0, 0.35) 94%, transparent 100%)',
+};
+
 /**
  * Shared split-screen editorial shell for KalaSangam's separate Artisan & Buyer
  * authentication flows. Each side carries its own imagery & tone while staying
@@ -55,51 +62,51 @@ export function AuthShell({
       <div className="grid min-h-screen lg:grid-cols-12">
         {/* Visual Editorial Panel */}
         <div
-          className={`relative hidden overflow-hidden lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:col-span-6 ${
-            isArtisan ? 'bg-[#1D1611]' : 'bg-[#1B2C27]'
-          }`}
+          className="relative hidden overflow-hidden bg-[#F8F1E8] lg:col-span-5 lg:flex lg:flex-col lg:justify-between xl:col-span-6"
         >
-          <img
-            src={image}
-            alt={imageAlt}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          {canPlayVideo && (
-            <video
-              src={videoSrc}
-              poster={videoPoster || image}
-              autoPlay
-              muted
-              loop
-              playsInline
-              controls={false}
-              preload="metadata"
+          <div className="absolute inset-0" style={VISUAL_FADE_STYLE}>
+            <img
+              src={image}
+              alt={imageAlt}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            {canPlayVideo && (
+              <video
+                src={videoSrc}
+                poster={videoPoster || image}
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls={false}
+                preload="metadata"
+                aria-hidden="true"
+                tabIndex={-1}
+                onCanPlay={() => setVideoReady(true)}
+                onError={() => setVideoFailed(true)}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
+                  videoReady ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            )}
+            {visualImages.length > 0 && isDesktopViewport && !prefersReducedMotion && (
+              <div className="ks-buyer-product-visuals" aria-hidden="true">
+                {visualImages.map((src, index) => (
+                  <div className="ks-buyer-product-visual" key={src} style={{ '--visual-index': index }}>
+                    <img src={src} alt="" className="h-full w-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
+            <div
               aria-hidden="true"
-              tabIndex={-1}
-              onCanPlay={() => setVideoReady(true)}
-              onError={() => setVideoFailed(true)}
-              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
-                videoReady ? 'opacity-100' : 'opacity-0'
+              className={`absolute inset-0 ${
+                isArtisan
+                  ? 'bg-gradient-to-t from-[#17110D]/92 via-[#17110D]/52 to-[#17110D]/38'
+                  : 'bg-gradient-to-t from-[#14231F]/90 via-[#14231F]/44 to-[#14231F]/30'
               }`}
             />
-          )}
-          {visualImages.length > 0 && isDesktopViewport && !prefersReducedMotion && (
-            <div className="ks-buyer-product-visuals" aria-hidden="true">
-              {visualImages.map((src, index) => (
-                <div className="ks-buyer-product-visual" key={src} style={{ '--visual-index': index }}>
-                  <img src={src} alt="" className="h-full w-full object-cover" />
-                </div>
-              ))}
-            </div>
-          )}
-          <div
-            aria-hidden="true"
-            className={`absolute inset-0 ${
-              isArtisan
-                ? 'bg-gradient-to-t from-[#17110D]/92 via-[#17110D]/52 to-[#17110D]/38'
-                : 'bg-gradient-to-t from-[#14231F]/90 via-[#14231F]/44 to-[#14231F]/30'
-            }`}
-          />
+          </div>
 
           <div className="relative z-10 p-10 xl:p-12">
             <BrandLogo inverted />
@@ -128,7 +135,7 @@ export function AuthShell({
         </div>
 
         {/* Form Side */}
-        <div className="flex flex-col px-5 py-6 sm:px-10 lg:col-span-7 lg:px-14 lg:py-10 xl:col-span-6">
+        <div className="flex flex-col bg-[linear-gradient(115deg,#F8F1E8_0%,#FCFAF6_40%,#FAF7F2_100%)] px-5 py-6 sm:px-10 lg:col-span-7 lg:px-14 lg:py-10 xl:col-span-6">
           <div className="flex items-center justify-between gap-4">
             <div className="lg:hidden">
               <BrandLogo size="sm" />
