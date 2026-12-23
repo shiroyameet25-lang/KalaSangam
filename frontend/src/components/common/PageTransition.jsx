@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { EDITORIAL_EASE } from './MotionPrimitives';
 
 /**
@@ -6,6 +6,12 @@ import { EDITORIAL_EASE } from './MotionPrimitives';
  * Never fades pages to opacity 0 or stalls exit — eliminates blank flashes on route change.
  */
 export function PageTransition({ children }) {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (prefersReducedMotion) {
+    return <div>{children}</div>;
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0.94, y: 6 }}

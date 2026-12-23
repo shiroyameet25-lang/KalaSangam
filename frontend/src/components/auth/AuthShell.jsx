@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
@@ -12,6 +14,9 @@ export function AuthShell({
   variant = 'artisan',
   image,
   imageAlt,
+  videoSrc,
+  videoPoster,
+  visualImages = [],
   panelEyebrow,
   panelHeadline,
   panelCopy,
@@ -19,6 +24,27 @@ export function AuthShell({
   children,
 }) {
   const isArtisan = variant === 'artisan';
+  const prefersReducedMotion = useReducedMotion();
+  const [isDesktopViewport, setIsDesktopViewport] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 1024px)');
+    const updateViewport = () => setIsDesktopViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener('change', updateViewport);
+    return () => mediaQuery.removeEventListener('change', updateViewport);
+  }, []);
+
+  useEffect(() => {
+    setVideoReady(false);
+    setVideoFailed(false);
+  }, [videoSrc]);
+
+  const canPlayVideo = Boolean(
+    videoSrc && isDesktopViewport && !prefersReducedMotion && !videoFailed
+  );
 
   return (
     <div
@@ -38,6 +64,34 @@ export function AuthShell({
             alt={imageAlt}
             className="absolute inset-0 h-full w-full object-cover"
           />
+          {canPlayVideo && (
+            <video
+              src={videoSrc}
+              poster={videoPoster || image}
+              autoPlay
+              muted
+              loop
+              playsInline
+              controls={false}
+              preload="metadata"
+              aria-hidden="true"
+              tabIndex={-1}
+              onCanPlay={() => setVideoReady(true)}
+              onError={() => setVideoFailed(true)}
+              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
+                videoReady ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+          {visualImages.length > 0 && isDesktopViewport && !prefersReducedMotion && (
+            <div className="ks-buyer-product-visuals" aria-hidden="true">
+              {visualImages.map((src, index) => (
+                <div className="ks-buyer-product-visual" key={src} style={{ '--visual-index': index }}>
+                  <img src={src} alt="" className="h-full w-full object-cover" />
+                </div>
+              ))}
+            </div>
+          )}
           <div
             aria-hidden="true"
             className={`absolute inset-0 ${

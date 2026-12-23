@@ -6,6 +6,7 @@ import { GoogleLoginButton } from '../components/auth/GoogleLoginButton';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { MEDIA } from '../data/dummyData';
+import { HERO_VIDEO_CONFIG } from '../config/mediaConfig';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLanguage } from '../hooks/useLanguage';
 
@@ -56,6 +57,8 @@ export function ArtisanLogin() {
       variant="artisan"
       image={MEDIA.artisanHands}
       imageAlt="Indian artisan working carefully on traditional handmade craft"
+      videoSrc={HERO_VIDEO_CONFIG.src}
+      videoPoster={HERO_VIDEO_CONFIG.poster}
       panelEyebrow={t('auth.artisanPanelEyebrow')}
       panelHeadline={t('auth.artisanPanelHeadline')}
       panelCopy={t('auth.artisanPanelCopy')}

@@ -9,6 +9,14 @@ import { MEDIA } from '../data/dummyData';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLanguage } from '../hooks/useLanguage';
 
+const BUYER_DISCOVERY_IMAGES = [
+  '/images/products/pottery/jaipur-blue-pottery-vase.jpg',
+  '/images/products/handloom/kashmiri-sozni-pashmina-shawl.jpg',
+  '/images/products/metal/brass-diya-set.jpg',
+  '/images/products/paintings/madhubani-tree-of-life.jpg',
+  '/images/products/basketry/bamboo-storage-basket.jpg',
+];
+
 export function BuyerLogin() {
   useDocumentTitle('Buyer Login');
   const { t } = useLanguage();
@@ -52,6 +60,9 @@ export function BuyerLogin() {
       variant="buyer"
       image={MEDIA.productPottery}
       imageAlt="Curated handcrafted pottery vessels arranged on a calm linen surface"
+      videoSrc="/videos/buyer-discovery.mp4"
+      videoPoster={MEDIA.productPottery}
+      visualImages={BUYER_DISCOVERY_IMAGES}
       panelEyebrow={t('auth.buyerPanelEyebrow')}
       panelHeadline={t('auth.buyerPanelHeadline')}
       panelCopy={t('auth.buyerPanelCopy')}

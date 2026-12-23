@@ -13,6 +13,7 @@ import { RoleGuard } from './components/auth/RoleGuard';
 import { PageTransition } from './components/common/PageTransition';
 import { PageSkeleton } from './components/common/PageSkeleton';
 import { RouteErrorBoundary } from './components/common/RouteErrorBoundary';
+import { ScrollRevealSystem } from './components/common/ScrollRevealSystem';
 import { DevBackendStatus } from './components/common/DevBackendStatus';
 import { routeLoaders } from './utils/routePrefetch';
 
@@ -494,6 +495,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <ScrollToTop />
+        <ScrollRevealSystem />
         <AnimatedRoutes />
         {import.meta.env.DEV && <DevBackendStatus />}
       </BrowserRouter>

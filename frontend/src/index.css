@@ -168,3 +168,107 @@ input[type="range"].craft-slider::-moz-range-thumb {
   box-shadow: 0 2px 8px rgba(30, 26, 22, 0.2);
   cursor: pointer;
 }
+
+.ks-buyer-product-visuals {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 1200px;
+}
+
+.ks-buyer-product-visual {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid rgba(250, 247, 242, 0.72);
+  border-radius: 22px;
+  background: #f2ece1;
+  box-shadow: 0 24px 60px rgba(17, 13, 10, 0.24);
+  opacity: 0;
+  animation: buyer-product-visual 18s ease-in-out infinite;
+  animation-delay: calc(var(--visual-index) * -3.6s);
+  transform-origin: center;
+}
+
+.ks-buyer-product-visual:nth-child(1) {
+  top: 13%;
+  right: 8%;
+  width: 56%;
+  height: 42%;
+}
+
+.ks-buyer-product-visual:nth-child(2) {
+  top: 38%;
+  left: 8%;
+  width: 34%;
+  height: 29%;
+}
+
+.ks-buyer-product-visual:nth-child(3) {
+  top: 47%;
+  right: 10%;
+  width: 42%;
+  height: 30%;
+}
+
+.ks-buyer-product-visual:nth-child(4) {
+  top: 24%;
+  left: 14%;
+  width: 35%;
+  height: 27%;
+}
+
+.ks-buyer-product-visual:nth-child(5) {
+  right: 34%;
+  bottom: 17%;
+  width: 33%;
+  height: 25%;
+}
+
+@keyframes buyer-product-visual {
+  0%,
+  9% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) rotateY(-10deg) scale(0.96);
+  }
+  19%,
+  50% {
+    opacity: 0.94;
+    transform: translate3d(0, 0, 0) rotateY(0) scale(1);
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) rotateY(8deg) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.ks-scroll-motion-ready .ks-scroll-reveal {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+    transition-property: opacity, transform;
+    transition-duration: 480ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--ks-scroll-delay, 0ms);
+  }
+
+  html.ks-scroll-motion-ready .ks-scroll-reveal.ks-scroll-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-scroll-reveal,
+  .ks-scroll-reveal.ks-scroll-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .ks-buyer-product-visual {
+    display: none;
+  }
+}
