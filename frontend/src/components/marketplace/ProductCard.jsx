@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, BadgeCheck, Heart, MapPin, ShoppingCart, Sparkles, Star } from 'lucide-react';
@@ -38,13 +38,19 @@ export function ProductCard({ product, isFavorite, onToggleFavorite, eager = fal
 
   const [imgIndex, setImgIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const imageRef = useRef(null);
 
   useEffect(() => {
     setImgIndex(0);
-    setLoaded(false);
   }, [product.id, product.images?.[0]]);
 
   const currentSrc = imageList[imgIndex] || null;
+
+  useEffect(() => {
+    const image = imageRef.current;
+    setLoaded(Boolean(image?.complete && image.naturalWidth > 0));
+  }, [product.id, currentSrc]);
+
   const detailPath = `/marketplace/product/${product.slug || product.id}`;
   const pricing = getProductPricing(product, stockMap);
   const isOwnProduct = Boolean(
@@ -75,6 +81,7 @@ export function ProductCard({ product, isFavorite, onToggleFavorite, eager = fal
         >
           {currentSrc ? (
             <img
+              ref={imageRef}
               src={currentSrc}
               alt={product.name}
               loading={eager ? 'eager' : 'lazy'}
