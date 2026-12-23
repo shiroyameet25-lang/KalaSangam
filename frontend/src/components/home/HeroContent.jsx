@@ -12,7 +12,7 @@ export function HeroContent({ onScrollDown }) {
 
   return (
     <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 sm:px-8">
-      <div className="mx-auto max-w-2xl text-center lg:mx-0 lg:text-left">
+      <div className="mx-auto max-w-2xl text-center lg:mx-0 lg:-translate-x-8 lg:text-left min-[1400px]:relative min-[1400px]:-left-13">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
