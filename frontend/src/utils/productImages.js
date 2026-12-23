@@ -98,6 +98,14 @@ async function resolveImageCandidate(candidate) {
   if (!raw) return null;
   if (/^(data:image\/|blob:)/i.test(raw)) return raw;
 
+  const localPath = raw.replace(/^\/+/, '');
+  if (
+    localPath.startsWith('images/products/') &&
+    !localPath.split(/[?#]/, 1)[0].split('/').includes('..')
+  ) {
+    return `/${localPath}`;
+  }
+
   const isHttpUrl = /^https?:\/\//i.test(raw);
   if (isHttpUrl && !raw.includes('/storage/v1/object/')) return raw;
   if (raw.startsWith('/') && !raw.startsWith('/storage/v1/object/')) return raw;
