@@ -57,7 +57,7 @@ export function ArtisanLogin() {
       variant="artisan"
       image={MEDIA.artisanHands}
       imageAlt="Indian artisan working carefully on traditional handmade craft"
-      videoSrc={HERO_VIDEO_CONFIG.src}
+      videoSrc="/videos/artisan-login.mp4"
       videoPoster={HERO_VIDEO_CONFIG.poster}
       panelEyebrow={t('auth.artisanPanelEyebrow')}
       panelHeadline={t('auth.artisanPanelHeadline')}
