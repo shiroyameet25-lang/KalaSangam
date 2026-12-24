@@ -123,23 +123,78 @@ const PRODUCT_TYPES = [
 ];
 
 const MATERIALS = [
-  { re: /terracotta|ટેરાકોટા|टेराकोटा/i, en: 'Terracotta', hi: 'टेराकोटा' },
-  { re: /cotton|કોટન|સુતર|સૂતર|कॉटन|सूती/i, en: 'Cotton', hi: 'कॉटन' },
-  { re: /silk|રેશમ|સિલ্ক|सिल्क|रेशम/i, en: 'Silk', hi: 'रेशम' },
-  { re: /bamboo|વાંસ|बांस|बांबू/i, en: 'Bamboo', hi: 'बांस' },
-  { re: /cane|નેતર|बेंत/i, en: 'Cane', hi: 'बेंत' },
-  { re: /jute|શણ|जूट/i, en: 'Jute', hi: 'जूट' },
-  { re: /wool|ઊન|ऊन/i, en: 'Wool', hi: 'ऊन' },
-  { re: /clay|માટી|मिट्टी/i, en: 'Clay', hi: 'मिट्टी' },
-  { re: /ceramic|સિરામિક|सिरेमिक/i, en: 'Ceramic', hi: 'सिरेमिक' },
-  { re: /walnut|અખરોટ|अखरोट/i, en: 'Walnut Wood', hi: 'अखरोट की लकड़ी' },
-  { re: /wood|wooden|લાકડ|लकड़ी/i, en: 'Wood', hi: 'लकड़ी' },
+  // Multi-word / specific phrases first so "Natural Clay" doesn't double-match plain "Clay"
+  {
+    re: /natural\s+clay|કુદરતી\s*માટી|कुदरती\s*मिट्टी|प्राकृतिक\s*मिट्टी/i,
+    en: 'Natural Clay',
+    hi: 'प्राकृतिक मिट्टी',
+    group: 'clay',
+  },
+  { re: /terracotta|terra[-\s]?cotta|ટેરાકોટા|टेराकोटा/i, en: 'Terracotta', hi: 'टेराकोटा' },
+  { re: /clay|માટી|मिट्टी|मृदा/i, en: 'Clay', hi: 'मिट्टी', group: 'clay' },
+  { re: /cotton|કપાસ|કોટન|સુતર|સૂતર|रुई|कपास|कॉटन|सूती/i, en: 'Cotton', hi: 'कपास' },
+  { re: /silk|રેશમ|રેશમી|સિલ્ક|सिल्क|रेशम|रेशमी/i, en: 'Silk', hi: 'रेशम' },
+  { re: /bamboo|બાંબુ|બાંબૂ|વાંસ|बांस|बाँस|बांबू|बाँबू/i, en: 'Bamboo', hi: 'बांस' },
+  { re: /cane|નેતર|बेंत|बेत/i, en: 'Cane', hi: 'बेंत' },
+  { re: /jute|શણ|जूट|जुट/i, en: 'Jute', hi: 'जूट' },
+  { re: /wool|woollen|woolen|ઊન|ઉન|ऊन|ऊनी/i, en: 'Wool', hi: 'ऊन' },
+  { re: /ceramic|stoneware|porcelain|સિરામિક|सिरेमिक/i, en: 'Ceramic', hi: 'सिरेमिक' },
+  { re: /walnut|અખરોટ|अखरोट/i, en: 'Walnut Wood', hi: 'अखरोट की लकड़ी', group: 'wood' },
+  { re: /wood|wooden|timber|લાકડ|लकड़ी|लकड़/i, en: 'Wood', hi: 'लकड़ी', group: 'wood' },
   { re: /brass|પિત્તળ|पीतल/i, en: 'Brass', hi: 'पीतल' },
-  { re: /copper|તાંબ|तांबा|तांबे/i, en: 'Copper', hi: 'तांबा' },
-  { re: /silver|ચાંદી|चांदी/i, en: 'Silver', hi: 'चांदी' },
-  { re: /leather|ચામડ|चमड़े|लेदर/i, en: 'Leather', hi: 'चमड़ा' },
+  { re: /copper|તાંબ|तांबा|तांबे|ताँबा/i, en: 'Copper', hi: 'तांबा' },
+  { re: /silver|ચાંદી|चांदी|चाँदी/i, en: 'Silver', hi: 'चांदी' },
+  { re: /leather|ચામડ|चमड़ा|चमड़े|लेदर/i, en: 'Leather', hi: 'चमड़ा' },
   { re: /bead|મણકા|मोती/i, en: 'Beads', hi: 'मोती' },
 ];
+
+/**
+ * Deterministic multilingual material extractor used for transcripts and edited descriptions.
+ * Returns normalized English + Hindi arrays; returns empty arrays when no material is stated.
+ */
+export function extractMaterialsFromText(text = '') {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return { material: [], materialHi: [], formatted: '' };
+
+  const matched = [];
+  const seenGroups = new Set();
+  const seenNames = new Set();
+
+  for (const entry of MATERIALS) {
+    if (!entry.re.test(cleaned)) continue;
+    // Avoid emitting both "Natural Clay" and "Clay" (or "Walnut Wood" and "Wood")
+    if (entry.group && seenGroups.has(entry.group)) continue;
+    if (seenNames.has(entry.en)) continue;
+    if (entry.group) seenGroups.add(entry.group);
+    seenNames.add(entry.en);
+    matched.push(entry);
+  }
+
+  const material = matched.map((m) => m.en);
+  const materialHi = matched.map((m) => m.hi);
+  return { material, materialHi, formatted: formatMaterialValue(material) };
+}
+
+/**
+ * Formats an extracted material list into a clean catalog display string.
+ * Joins clay/terracotta pairs with " / " (e.g. "Natural Clay / Terracotta")
+ * and other multi-material lists with ", ".
+ */
+export function formatMaterialValue(material) {
+  if (!material) return '';
+  if (typeof material === 'string') return material.trim();
+  if (!Array.isArray(material) || material.length === 0) return '';
+  const cleaned = material.map((m) => String(m || '').trim()).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  const hasClay = cleaned.some((m) => /clay/i.test(m));
+  const hasTerracotta = cleaned.some((m) => /terracotta/i.test(m));
+  if (cleaned.length === 2 && hasClay && hasTerracotta) {
+    const clayItem = cleaned.find((m) => /clay/i.test(m));
+    const tcItem = cleaned.find((m) => /terracotta/i.test(m));
+    return `${clayItem} / ${tcItem}`;
+  }
+  return cleaned.join(', ');
+}
 
 const CRAFTS = [
   { re: /hand[-\s]?painted|હાથથી\s*રંગ|हाथ\s*से\s*पेंट|हस्त\s*चित्रित/i, en: 'Hand-painted', hi: 'हाथ से पेंट किया गया' },
@@ -201,14 +256,11 @@ export function extractStructuredFacts(rawTranscript = '', langHint = 'en') {
   const detectedLang = detectTranscriptLanguage(cleaned, langHint);
 
   const productMatch = PRODUCT_TYPES.find((p) => p.re.test(cleaned)) || null;
-  const materialMatches = MATERIALS.filter((m) => m.re.test(cleaned));
+  const { material: uniqueMaterials, materialHi: uniqueMaterialsHi, formatted: formattedMaterial } =
+    extractMaterialsFromText(cleaned);
   const craftMatch = CRAFTS.find((c) => c.re.test(cleaned)) || null;
   const originMatch = ORIGINS.find((o) => o.re.test(cleaned)) || null;
   const colorMatches = COLORS.filter((c) => c.re.test(cleaned));
-
-  // Avoid duplicating "Terracotta" if only "Clay" also matched — keep explicitly mentioned ones!
-  const uniqueMaterials = materialMatches.map((m) => m.en);
-  const uniqueMaterialsHi = materialMatches.map((m) => m.hi);
 
   // Price extraction (explicit currency or "rupees / rs / ₹ / રૂપિયા / रुपये")
   let price = null;
@@ -277,7 +329,7 @@ export function extractStructuredFacts(rawTranscript = '', langHint = 'en') {
   const descriptionFacts = [];
   if (productMatch) descriptionFacts.push(`Product: ${productMatch.en}`);
   if (craftMatch) descriptionFacts.push(`Craft: ${craftMatch.en}`);
-  if (uniqueMaterials.length) descriptionFacts.push(`Material: ${uniqueMaterials.join(', ')}`);
+  if (uniqueMaterials.length) descriptionFacts.push(`Material: ${formattedMaterial}`);
   if (colorMatches.length) descriptionFacts.push(`Color: ${colorMatches.map((c) => c.en).join(', ')}`);
   if (originMatch) descriptionFacts.push(`Origin: ${originMatch.place}`);
   if (productionTime) descriptionFacts.push(`Production time: ${productionTime}`);
@@ -324,7 +376,7 @@ export function extractStructuredFacts(rawTranscript = '', langHint = 'en') {
  */
 export function buildDescriptionsFromFacts(facts, variant = 0) {
   const safeVariant = Math.abs(Number(variant) || 0) % 3;
-  const matEn = facts.material?.length ? facts.material.join(' and ').toLowerCase() : '';
+  const matEn = facts.material?.length ? formatMaterialValue(facts.material).toLowerCase() : '';
   const matHi = facts.materialHi?.length ? facts.materialHi.join(' और ') : '';
   const craftEn = facts.craftTechnique ? facts.craftTechnique.toLowerCase() : '';
   const craftHi = facts.craftTechniqueHi || '';

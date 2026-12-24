@@ -21,8 +21,10 @@ import {
 } from '../../utils/speechToText';
 import {
   buildDescriptionsFromFacts,
+  extractMaterialsFromText,
   extractStructuredFacts,
   formatLanguageLabel,
+  formatMaterialValue,
 } from '../../utils/factExtractor';
 import { useAuth } from '../../context/AuthContext';
 import { saveAiCatalogRecord } from '../../services/supabaseData';
@@ -60,6 +62,9 @@ export function AutoCatalogerWorkspace({
   const [aiNotice, setAiNotice] = useState('');
 
   const [facts, setFacts] = useState(initialDraft?.facts || null);
+  const [materialSource, setMaterialSource] = useState(() =>
+    initialDraft?.facts?.material?.length ? 'detected' : ''
+  ); // '' | 'detected' | 'manual'
   const [output, setOutput] = useState(initialDraft?.output || null);
   const [styleVariant, setStyleVariant] = useState(0);
   const [activeTab, setActiveTab] = useState('en');
@@ -129,6 +134,7 @@ export function AutoCatalogerWorkspace({
     // Always clear previous transcript so stale text is never reused as current speech.
     setRawTranscript('');
     setFacts(null);
+    setMaterialSource('');
     setOutput(null);
     setRecordingStatus('Listening...');
 
@@ -167,6 +173,7 @@ export function AutoCatalogerWorkspace({
     const extracted = extractStructuredFacts(text, selectedLangId);
     const built = buildDescriptionsFromFacts(extracted, 0);
     setFacts(extracted);
+    setMaterialSource(extracted.material?.length ? 'detected' : '');
     setOutput(built);
     setExtractionMode('local');
     setAiNotice(notice);
@@ -247,6 +254,7 @@ export function AutoCatalogerWorkspace({
         setAiNotice('Gemini response did not pass fact verification, so the listing uses the local fact-locked rewrite.');
       }
       setFacts(mappedFacts);
+      setMaterialSource(mappedFacts.material?.length ? 'detected' : '');
       setOutput(built);
       setExtractionMode('gemini');
       setStyleVariant(0);
@@ -280,6 +288,52 @@ export function AutoCatalogerWorkspace({
           }
         : prev
     );
+    // Sync newly typed materials from edited description unless artisan manually overrode Material
+    if (field === 'description' && materialSource !== 'manual') {
+      const detected = extractMaterialsFromText(value);
+      if (detected.material.length > 0) {
+        setFacts((prev) => {
+          if (!prev) return prev;
+          const prevFormatted = formatMaterialValue(prev.material);
+          if (prevFormatted === detected.formatted) return prev;
+          const nextFacts = (prev.descriptionFacts || []).filter(
+            (item) => !/^Material:/i.test(item)
+          );
+          nextFacts.push(`Material: ${detected.formatted}`);
+          return {
+            ...prev,
+            material: detected.material,
+            materialHi: detected.materialHi,
+            descriptionFacts: nextFacts,
+          };
+        });
+        setMaterialSource('detected');
+      }
+    }
+    setSaveMessage('');
+  };
+
+  const handleManualMaterialChange = (rawVal) => {
+    const trimmed = String(rawVal || '');
+    const items = trimmed
+      .split(/[,/]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setFacts((prev) => {
+      if (!prev) return prev;
+      const nextFacts = (prev.descriptionFacts || []).filter(
+        (item) => !/^Material:/i.test(item)
+      );
+      if (items.length > 0) {
+        nextFacts.push(`Material: ${trimmed.trim()}`);
+      }
+      return {
+        ...prev,
+        material: items,
+        descriptionFacts: nextFacts,
+      };
+    });
+    setMaterialSource(trimmed.trim() ? 'manual' : '');
     setSaveMessage('');
   };
 
@@ -324,7 +378,7 @@ export function AutoCatalogerWorkspace({
         ['Product', facts.productTypeEn || facts.productName || '—'],
         ['Category', facts.category || '—'],
         ['Subcategory', facts.subcategory || '—'],
-        ['Material', facts.material?.length ? facts.material.join(', ') : '—'],
+        ['Material', facts.material?.length ? formatMaterialValue(facts.material) : '—'],
         ['Craft / Technique', facts.craftTechnique || '—'],
         ['Origin', facts.origin || '—'],
         ['Region', facts.artisanRegion || '—'],
@@ -450,6 +504,7 @@ export function AutoCatalogerWorkspace({
                   stopListening();
                   setRawTranscript('');
                   setFacts(null);
+                  setMaterialSource('');
                   setOutput(null);
                   setSpeechError('');
                   setAiNotice('');
@@ -557,19 +612,58 @@ export function AutoCatalogerWorkspace({
                 </div>
 
                 <dl className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-                  {factRows.map(([label, val]) => (
-                    <div
-                      key={label}
-                      className="rounded-xl border border-[#EFE8DC] bg-white px-3 py-2 text-xs"
-                    >
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#7A6F62]">
-                        {label}
-                      </dt>
-                      <dd className={cn('mt-0.5 font-semibold', val === '—' ? 'text-[#B5A998]' : 'text-[#1E1A16]')}>
-                        {val}
-                      </dd>
-                    </div>
-                  ))}
+                  {factRows.map(([label, val]) => {
+                    if (label === 'Material') {
+                      const matDisplay = facts.material?.length
+                        ? formatMaterialValue(facts.material)
+                        : '';
+                      return (
+                        <div
+                          key={label}
+                          className="rounded-xl border border-[#EFE8DC] bg-white px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#7A6F62]">
+                              Material
+                            </dt>
+                            {materialSource === 'detected' && (
+                              <span className="rounded-full bg-[#E2ECE8] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#1F3B34]">
+                                AI Detected
+                              </span>
+                            )}
+                            {materialSource === 'manual' && (
+                              <span className="rounded-full bg-[#F4EBD9] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#7D5B26]">
+                                Edited
+                              </span>
+                            )}
+                          </div>
+                          <dd className="mt-1">
+                            <input
+                              type="text"
+                              aria-label="Detected product material"
+                              value={matDisplay}
+                              onChange={(e) => handleManualMaterialChange(e.target.value)}
+                              placeholder="Enter material manually"
+                              className="w-full rounded-lg border border-[#E2D8C7] bg-[#FAF7F2]/60 px-2 py-1 text-xs font-semibold text-[#1E1A16] placeholder:font-normal placeholder:text-[#A79B8A] focus:border-[#B8502C] focus:bg-white focus:outline-none"
+                            />
+                          </dd>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={label}
+                        className="rounded-xl border border-[#EFE8DC] bg-white px-3 py-2 text-xs"
+                      >
+                        <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#7A6F62]">
+                          {label}
+                        </dt>
+                        <dd className={cn('mt-0.5 font-semibold', val === '—' ? 'text-[#B5A998]' : 'text-[#1E1A16]')}>
+                          {val}
+                        </dd>
+                      </div>
+                    );
+                  })}
                 </dl>
               </section>
 

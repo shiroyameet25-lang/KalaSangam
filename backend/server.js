@@ -184,6 +184,20 @@ ${transcript}
 RULES:
 - Extract ONLY facts explicitly stated in the transcript.
 - Leave any unmentioned field as null (do NOT invent material, price, dimensions, weight, origin, craft technique, MOQ, stock, awards, or certifications).
+- Normalize explicitly stated material terms from Gujarati, Hindi, or English into clean English values in "material":
+  * બાંબુ / વાંસ / बांस / बाँस / bamboo → "Bamboo"
+  * કુદરતી માટી / प्राकृतिक मिट्टी / natural clay → "Natural Clay"
+  * ટેરાકોટા / टेराकोटा / terracotta → "Terracotta"
+  * માટી / मिट्टी / clay → "Clay"
+  * કપાસ / कपास / cotton → "Cotton"
+  * લાકડું / लकड़ी / wood → "Wood"
+  * ઊન / ऊन / wool → "Wool"
+  * રેશમ / रेशम / silk → "Silk"
+  * ચામડું / चमड़ा / leather → "Leather"
+  * પિત્તળ / पीतल / brass → "Brass"
+  * તાંબું / तांबा / copper → "Copper"
+  * ચાંદી / चांदी / silver → "Silver"
+  If no material is mentioned, set "material": null.
 - English and Hindi descriptions MUST express the exact same facts.
 - Return ONLY valid JSON matching this schema:
 {

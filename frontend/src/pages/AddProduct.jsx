@@ -29,6 +29,10 @@ import { FadeUp, EDITORIAL_EASE } from '../components/common/MotionPrimitives';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { formatINR } from '../utils/formatters';
 import {
+  extractMaterialsFromText,
+  formatMaterialValue,
+} from '../utils/factExtractor';
+import {
   computeCatalogBenchmark,
   computeTransparentRecommendation,
 } from '../utils/pricingCalculator';
@@ -146,6 +150,7 @@ export function AddProduct() {
   const [uploadError, setUploadError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+  const [materialEditedManually, setMaterialEditedManually] = useState(false);
   const [pricingError, setPricingError] = useState('');
   const [isCalculatingPrice, setIsCalculatingPrice] = useState(false);
   const [isGeneratingDesc, setIsGeneratingDesc] = useState(false);
@@ -359,7 +364,9 @@ export function AddProduct() {
       category: matchedCategory,
       categoryDbId: matchedCategoryDbId,
       subcategory: facts?.subcategory || prev.subcategory,
-      material: facts?.material?.length ? facts.material.join(', ') : prev.material,
+      material: facts?.material?.length
+        ? formatMaterialValue(facts.material)
+        : prev.material,
       craftTechnique: facts?.craftTechnique || prev.craftTechnique,
       color: facts?.color?.length ? facts.color.join(', ') : prev.color,
       dimensions: facts?.dimensions || prev.dimensions,
@@ -380,6 +387,7 @@ export function AddProduct() {
     }));
 
     markCompleted(3);
+    setMaterialEditedManually(false);
     setCurrentStep(4);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -426,7 +434,20 @@ export function AddProduct() {
 
   const handleFormChange = (field, value) => {
     const draftKey = FIELD_MAP[field] || field;
-    setProductDraft((prev) => ({ ...prev, [draftKey]: value }));
+    if (field === 'material') {
+      setMaterialEditedManually(Boolean(String(value || '').trim()));
+    }
+    setProductDraft((prev) => {
+      const next = { ...prev, [draftKey]: value };
+      // If artisan edits description and hasn't manually overridden material, auto-detect from text
+      if (field === 'description' && !materialEditedManually) {
+        const detected = extractMaterialsFromText(value);
+        if (detected.formatted) {
+          next.material = detected.formatted;
+        }
+      }
+      return next;
+    });
     setDraftSavedNotice('');
     if (formErrors[field]) {
       setFormErrors((prev) => {
