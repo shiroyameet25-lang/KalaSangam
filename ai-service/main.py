@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import base64
 import io
+import importlib
+import logging
 import os
 from functools import lru_cache
 from typing import Tuple
@@ -26,6 +28,7 @@ from pydantic import BaseModel, Field
 from PIL import Image
 
 app = FastAPI(title="KalaSangam AI Image Studio (BiRefNet + OpenCV)", version="1.0.0")
+logger = logging.getLogger(__name__)
 
 allowed_origins = [
     o.strip()
@@ -71,7 +74,10 @@ def load_birefnet():
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = AutoModelForImageSegmentation.from_pretrained(MODEL_ID, trust_remote_code=True)
-    model.to(device)
+    # Weights on HuggingFace may load as float16; match model & input dtype explicitly
+    # (CPU PyTorch kernels require float32 for conv2d).
+    model_dtype = torch.float16 if device == "cuda" else torch.float32
+    model.to(device=device, dtype=model_dtype)
     model.eval()
     transform = transforms.Compose(
         [
@@ -80,7 +86,7 @@ def load_birefnet():
             transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
         ]
     )
-    return torch, device, model, transform
+    return torch, device, model_dtype, model, transform
 
 
 def decode_image(raw: str) -> Image.Image:
@@ -93,15 +99,19 @@ def decode_image(raw: str) -> Image.Image:
 
 
 def extract_alpha_mask(image: Image.Image) -> np.ndarray:
-    torch, device, model, transform = load_birefnet()
-    input_tensor = transform(image).unsqueeze(0).to(device)
+    torch, device, model_dtype, model, transform = load_birefnet()
+    input_tensor = transform(image).unsqueeze(0).to(device=device, dtype=model_dtype)
     with torch.no_grad():
-        preds = model(input_tensor)[-1].sigmoid().cpu()
+        preds = model(input_tensor)[-1].sigmoid().float().cpu()
     mask = preds[0].squeeze().numpy()
     mask_u8 = np.clip(mask * 255.0, 0, 255).astype(np.uint8)
     mask_resized = cv2.resize(mask_u8, image.size, interpolation=cv2.INTER_LINEAR)
-    # Feather edges gently without altering subject silhouette
-    mask_soft = cv2.GaussianBlur(mask_resized, (3, 3), 0)
+    # Remove isolated speckles and close tiny edge gaps while preserving the subject silhouette.
+    _, mask_binary = cv2.threshold(mask_resized, 128, 255, cv2.THRESH_BINARY)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    mask_clean = cv2.morphologyEx(mask_binary, cv2.MORPH_CLOSE, kernel)
+    mask_clean = cv2.medianBlur(mask_clean, 5)
+    mask_soft = cv2.GaussianBlur(mask_clean, (3, 3), 0)
     return mask_soft
 
 
@@ -163,20 +173,31 @@ def pil_to_data_url(img: Image.Image) -> str:
 
 @app.get("/health")
 def health():
-    deps_ok = True
     missing = []
-    for pkg in ("torch", "torchvision", "transformers", "cv2", "PIL"):
+    required_imports = {
+        "torch": "torch",
+        "torchvision": "torchvision.transforms",
+        "transformers": "transformers",
+        "cv2": "cv2",
+        "PIL": "PIL",
+    }
+    for package, import_name in required_imports.items():
         try:
-            __import__(pkg)
-        except ImportError:
-            deps_ok = False
-            missing.append(pkg)
+            imported = importlib.import_module(import_name)
+            if package == "transformers" and not hasattr(
+                imported, "AutoModelForImageSegmentation"
+            ):
+                missing.append("transformers.AutoModelForImageSegmentation")
+        except Exception:
+            missing.append(package)
+    deps_ok = not missing
     return {
         "ok": deps_ok,
         "service": "kalasangam-ai-image-studio",
         "model": MODEL_ID,
         "dependencies_installed": deps_ok,
         "missing_dependencies": missing,
+        "model_loaded": load_birefnet.cache_info().currsize > 0,
     }
 
 
@@ -185,13 +206,42 @@ def process_image(req: ProcessRequest):
     img = decode_image(req.image_base64)
     try:
         alpha_mask = extract_alpha_mask(img)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        logger.exception("BiRefNet model loading or segmentation failed")
+        detail = (
+            "BiRefNet dependencies are missing. Install the packages from ai-service/requirements.txt."
+            if isinstance(exc, RuntimeError) and "dependencies are missing" in str(exc)
+            else (
+                f"BiRefNet model {MODEL_ID} could not be loaded. Check model access, "
+                "the model cache, and available memory, then retry."
+            )
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=detail,
+        ) from exc
+
+    coverage = float((alpha_mask > 127).mean())
+    if coverage < 0.01 or coverage > 0.96:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not isolate the product cleanly. Please retry or use another image.",
+        )
 
     rgb = np.array(img)
     corrected = correct_lighting_opencv(rgb, req.brightness, req.contrast)
     cutout_rgba = Image.fromarray(np.dstack([corrected, alpha_mask]), mode="RGBA")
-    mask_img = Image.fromarray(alpha_mask, mode="L")
+    mask_rgba = Image.fromarray(
+        np.dstack([
+            np.full(alpha_mask.shape, 28, dtype=np.uint8),
+            np.full(alpha_mask.shape, 22, dtype=np.uint8),
+            np.full(alpha_mask.shape, 16, dtype=np.uint8),
+            alpha_mask,
+        ]),
+        mode="RGBA",
+    )
     final_img = composite_with_silhouette_shadow(corrected, alpha_mask, req.preset_id, req.shadow_strength)
 
     return {
@@ -199,8 +249,8 @@ def process_image(req: ProcessRequest):
         "model": MODEL_ID,
         "width": img.width,
         "height": img.height,
-        "coverage_ratio": round(float((alpha_mask > 127).mean()), 4),
+        "coverage_ratio": round(coverage, 4),
         "cutout_data_url": pil_to_data_url(cutout_rgba),
-        "mask_data_url": pil_to_data_url(mask_img),
+        "mask_data_url": pil_to_data_url(mask_rgba),
         "studio_data_url": pil_to_data_url(final_img),
     }

@@ -18,9 +18,9 @@ import { FollowUpQuestions } from '../cataloger/FollowUpQuestions';
 import {
   CATALOGER_LANGUAGES,
   CATALOGER_PROCESSING_STAGES,
-  CATALOGER_VOICE_TRANSCRIPTS,
-  getMultilingualExampleByLang,
 } from '../../data/dummyData';
+import { createSpeechRecognizer, isSpeechRecognitionSupported } from '../../utils/speechToText';
+import { buildDescriptionsFromFacts, extractStructuredFacts } from '../../utils/factExtractor';
 import { EDITORIAL_EASE } from '../common/MotionPrimitives';
 import { cn } from '../../utils/cn';
 
@@ -77,9 +77,12 @@ export function RegionalLanguageAssistant({
   const [activeTab, setActiveTab] = useState('en');
   const [isEditingResult, setIsEditingResult] = useState(false);
   const [followUpAnswers, setFollowUpAnswers] = useState({});
+  const [speechError, setSpeechError] = useState('');
+  const [recordingStatus, setRecordingStatus] = useState('Ready');
 
   const autoStopRef = useRef(null);
   const processTimerRef = useRef(null);
+  const recognizerRef = useRef(null);
 
   const activeLang =
     CATALOGER_LANGUAGES.find((l) => l.id === selectedLangId) || CATALOGER_LANGUAGES[0];
@@ -88,6 +91,7 @@ export function RegionalLanguageAssistant({
     return () => {
       if (autoStopRef.current) clearTimeout(autoStopRef.current);
       if (processTimerRef.current) clearInterval(processTimerRef.current);
+      try { recognizerRef.current?.abort(); } catch { /* ignore */ }
     };
   }, []);
 
@@ -115,89 +119,98 @@ export function RegionalLanguageAssistant({
 
   const finishListening = () => {
     if (autoStopRef.current) clearTimeout(autoStopRef.current);
-    const sample =
-      CATALOGER_VOICE_TRANSCRIPTS[selectedLangId] || CATALOGER_VOICE_TRANSCRIPTS.gu;
+    try { recognizerRef.current?.stop(); } catch { /* ignore */ }
+    recognizerRef.current = null;
     setRecording(false);
-    setRawText(sample);
-    setHasTranscript(true);
+    setRecordingStatus('Processing');
   };
 
   const handleStartListening = () => {
+    setSpeechError('');
+    setRawText('');
+    setHasTranscript(false);
+    setResultTabs(null);
     setRecording(true);
     setEditingTranscript(false);
+    setRecordingStatus('Listening...');
     if (autoStopRef.current) clearTimeout(autoStopRef.current);
-    autoStopRef.current = setTimeout(() => {
-      finishListening();
-    }, 2600);
+    if (!isSpeechRecognitionSupported()) {
+      setSpeechError('Speech recognition is not available in this browser.');
+      setRecordingStatus('Error');
+      setRecording(false);
+      return;
+    }
+    const recognizer = createSpeechRecognizer({
+      langId: selectedLangId,
+      onStart: () => setRecordingStatus('Listening...'),
+      onInterim: () => {},
+      onFinal: (chunk) => {
+        setRawText((prev) => (prev ? `${prev} ${chunk}`.trim() : chunk));
+        setHasTranscript(true);
+      },
+      onError: (err) => {
+        setSpeechError(err.message);
+        setRecordingStatus('Error');
+        setRecording(false);
+      },
+      onEnd: () => {
+        recognizerRef.current = null;
+        setRecording(false);
+        setRecordingStatus((status) => (status === 'Error' ? 'Error' : 'Completed'));
+      },
+    });
+    if (!recognizer) return;
+    recognizerRef.current = recognizer;
+    try {
+      recognizer.start();
+      autoStopRef.current = setTimeout(() => finishListening(), 60000);
+    } catch {
+      setSpeechError('Could not start the microphone. Check browser permissions.');
+      setRecordingStatus('Error');
+      setRecording(false);
+    }
   };
 
   const handleGenerate = () => {
     if (isProcessing) return;
-    const textToUse =
-      rawText.trim() ||
-      CATALOGER_VOICE_TRANSCRIPTS[selectedLangId] ||
-      CATALOGER_VOICE_TRANSCRIPTS.gu;
-
-    if (!rawText.trim()) {
-      setRawText(textToUse);
+    const textToUse = rawText.trim();
+    if (!textToUse) {
+      setSpeechError('Speak or type what your product is first.');
       setHasTranscript(true);
+      return;
     }
 
     setRecording(false);
     setIsProcessing(true);
     setProgress(10);
     setStageIndex(0);
-
-    let current = 10;
-    processTimerRef.current = setInterval(() => {
-      current += 9;
-      if (current >= 100) {
-        clearInterval(processTimerRef.current);
-        processTimerRef.current = null;
-        setProgress(100);
-        setStageIndex(CATALOGER_PROCESSING_STAGES.length - 1);
-        setTimeout(() => {
-          const example = getMultilingualExampleByLang(selectedLangId);
-          const tabs = {
-            original: {
-              title: example.originalTitle,
-              description: textToUse,
-              highlights: [...example.originalHighlights],
-            },
-            en: {
-              title: example.englishTitle,
-              description: example.englishDescription,
-              highlights: [...example.highlights],
-            },
-            hi: {
-              title: example.hindiTitle,
-              description: example.hindiDescription,
-              highlights: [...example.hindiHighlights],
-            },
-            meta: example,
-          };
-          setResultTabs(tabs);
-          setActiveTab('en');
-          setIsProcessing(false);
-          setIsEditingResult(false);
-          onApplyToForm?.({
-            name: example.englishTitle,
-            category: example.category,
-            craftType: example.craftType,
-            material: example.materials,
-            description: example.englishDescription,
-          });
-        }, 320);
-      } else {
-        setProgress(current);
-        setStageIndex(
-          Math.min(
-            Math.floor((current / 100) * CATALOGER_PROCESSING_STAGES.length),
-            CATALOGER_PROCESSING_STAGES.length - 1
-          )
-        );
-      }
-    }, 150);
+    setSpeechError('');
+    try {
+      const facts = extractStructuredFacts(textToUse, selectedLangId);
+      const built = buildDescriptionsFromFacts(facts, 0);
+      setProgress(100);
+      setStageIndex(CATALOGER_PROCESSING_STAGES.length - 1);
+      setResultTabs({
+        original: {
+          title: facts.productName || '',
+          description: textToUse,
+          highlights: facts.descriptionFacts || [],
+        },
+        en: built.en,
+        hi: built.hi,
+      });
+      setActiveTab('en');
+      setIsEditingResult(false);
+      onApplyToForm?.({
+        name: facts.productName || built.en.title,
+        category: facts.category || '',
+        craftType: facts.craftTechnique || '',
+        material: facts.material?.join(', ') || '',
+        description: built.en.description,
+      });
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const hasDims = dimensionsPresent || Boolean((followUpAnswers.size || '').trim());
@@ -411,7 +424,12 @@ export function RegionalLanguageAssistant({
                     </div>
                   ) : (
                     <p className="mt-1 text-xs text-[#7A6F62]">
-                      Demo simulation — sample {activeLang.label} speech appears automatically after a moment.
+                      Live microphone transcription — {recordingStatus}
+                    </p>
+                  )}
+                  {speechError && (
+                    <p role="alert" className="mt-2 rounded-xl border border-[#EBCAB9] bg-[#FCF4F0] px-3 py-2 text-xs text-[#963E1F]">
+                      {speechError}
                     </p>
                   )}
                 </div>
@@ -464,20 +482,6 @@ export function RegionalLanguageAssistant({
                     placeholder={`Write naturally in ${activeLang.label} — e.g. what you made, material, and time spent…`}
                     className="w-full rounded-2xl border border-[#E2D8C7] bg-white px-4 py-3 text-[15px] leading-relaxed text-[#1E1A16] placeholder:text-[#9C9182] focus:border-[#B8502C] focus:outline-none focus:ring-2 focus:ring-[#B8502C]/15"
                   />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sample =
-                        CATALOGER_VOICE_TRANSCRIPTS[selectedLangId] ||
-                        CATALOGER_VOICE_TRANSCRIPTS.gu;
-                      setRawText(sample);
-                      setHasTranscript(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#B8502C] hover:underline cursor-pointer"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Fill sample {activeLang.label} sentence</span>
-                  </button>
                 </div>
               )}
 

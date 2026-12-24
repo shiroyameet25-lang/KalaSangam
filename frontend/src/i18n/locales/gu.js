@@ -643,7 +643,6 @@ export default {
     materialsLabel: 'સામગ્રી',
     techniqueLabel: 'કળા / પદ્ધતિ',
     listingQuality: 'લિસ્ટિંગ ગુણવત્તા',
-    simulatedVoiceNote: 'ડેમો વોઇસ અનુભવ — માઇક્રોફોન પરમિશન જરૂરી નથી.',
     transcribedPrefix: 'લખાયેલું ભાષણ',
     originalSavedHint: 'તમારી મૂળ વાર્તા અંગ્રેજી કેટલોગની સાથે જ સચવાય છે.',
     flowSteps: {
@@ -925,7 +924,7 @@ export default {
     filterAll: 'બધા',
     buyerPrefix: 'ખરીદનાર',
     artisanPrefix: 'કારીગર',
-    demoOrderNote: 'ઓર્ડર તમારા KalaBackend એકાઉન્ટમાં સચવાયેલ છે — ઓનલાઇન પેમેન્ટ ગેટવે જોડાયેલ નથી.',
+    demoOrderNote: 'તમારો ઓર્ડર KalaBackend ડેટાબેઝમાં સંગ્રહાયેલ છે — કોઈ ઓનલાઈન ચુકવણી ગેટવે જોડાયેલ નથી.',
     cancelledBanner: 'આ ઓર્ડર રદ કરવામાં આવ્યો છે.',
     statuses: {
       orderPlaced: 'ઓર્ડર મુકાયો',

@@ -892,19 +892,6 @@ export const MULTILINGUAL_ARTISAN_EXAMPLES = {
   },
 };
 
-export const CATALOGER_VOICE_TRANSCRIPTS = {
-  gu: MULTILINGUAL_ARTISAN_EXAMPLES.gu.originalText,
-  hi: MULTILINGUAL_ARTISAN_EXAMPLES.hi.originalText,
-  mr: MULTILINGUAL_ARTISAN_EXAMPLES.mr.originalText,
-  ta: MULTILINGUAL_ARTISAN_EXAMPLES.ta.originalText,
-  bn: 'এই সুতির দোপাট্টাটি আমি হাতে তাঁতে বুনেছি। এটি খুব হালকা এবং প্রতিদিনের ব্যবহারের জন্য আরামদায়ক।',
-  te: 'ఈ కాటన్ దుపట్టాను నేను చేతితో మగ్గంపై నేసాను. ఇది చాలా తేలికగా మరియు సౌకర్యవంతంగా ఉంటుంది.',
-  kn: 'ಈ ಹತ್ತಿ ದುಪಟ್ಟಾವನ್ನು ನಾನು ಕೈಮಗ್ಗದಲ್ಲಿ ನೇಯ್ದಿದ್ದೇನೆ. ಇದು ತುಂಬಾ ಹಗುರ ಮತ್ತು ಬಳಸಲು ಆರಾಮದಾಯಕವಾಗಿದೆ.',
-  ml: 'ഈ കോട്ടൺ ദുപ്പട്ട ഞാൻ കൈത്തറിയിൽ നെയ്തതാണ്. ഇത് വളരെ ഭാരം കുറഞ്ഞതും ഉപയോഗിക്കാൻ സുഖകരവുമാണ്.',
-  pa: 'ਇਹ ਸੂਤੀ ਦੁਪੱਟਾ ਮੈਂ ਹੱਥਖੱਡੀ ਉੱਤੇ ਬੁਣਿਆ ਹੈ। ਇਹ ਬਹੁਤ ਹਲਕਾ ਅਤੇ ਰੋਜ਼ਾਨਾ ਵਰਤੋਂ ਲਈ ਆਰਾਮਦਾਇਕ ਹੈ।',
-  en: 'I handwove this silk saree using traditional weaving techniques. It takes significant time and careful craftsmanship to complete each piece.',
-};
-
 export const CATALOGER_PROCESSING_STAGES = [
   'Understanding your language...',
   'Identifying product details...',
@@ -913,22 +900,6 @@ export const CATALOGER_PROCESSING_STAGES = [
   'Optimizing for buyers...',
 ];
 
-export function getMultilingualExampleByLang(langId) {
-  if (MULTILINGUAL_ARTISAN_EXAMPLES[langId]) {
-    return MULTILINGUAL_ARTISAN_EXAMPLES[langId];
-  }
-  const langMeta =
-    CATALOGER_LANGUAGES.find((item) => item.id === langId) || CATALOGER_LANGUAGES[0];
-  return {
-    ...MULTILINGUAL_ARTISAN_EXAMPLES.gu,
-    originalLanguage: langMeta.label,
-    originalText: CATALOGER_VOICE_TRANSCRIPTS[langId] || MULTILINGUAL_ARTISAN_EXAMPLES.gu.originalText,
-    originalTitle:
-      langId === 'en'
-        ? MULTILINGUAL_ARTISAN_EXAMPLES.gu.englishTitle
-        : MULTILINGUAL_ARTISAN_EXAMPLES.mr.englishTitle,
-  };
-}
 
 export const CATALOGER_GENERATED_BY_LANG = {
   en: {

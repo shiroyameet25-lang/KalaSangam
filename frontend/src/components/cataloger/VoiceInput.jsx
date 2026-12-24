@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Check,
-  Loader2,
   Mic,
   Pause,
   Pencil,
   Play,
-  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -227,9 +225,6 @@ export function VoiceInput({
             </motion.div>
           )}
 
-          <p className="mt-4 text-[11px] text-[#7A6F62]">
-            Demo simulation: after you tap the mic, sample {languageLabel} speech will appear below so you can review or edit it.
-          </p>
         </div>
       </div>
 
@@ -295,32 +290,6 @@ export function VoiceInput({
           className="w-full resize-y rounded-2xl border border-[#E2D8C7] bg-[#FAF7F2]/60 px-4 py-3 text-[15px] leading-relaxed text-[#1E1A16] placeholder:text-[#9C9182] transition focus:border-[#B8502C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B8502C]/15"
         />
 
-        {onImproveText && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={onImproveText}
-              disabled={isImproving}
-              className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#EBCAB9] bg-[#FCF4F0] px-4 text-xs font-semibold text-[#963E1F] transition hover:bg-[#F7E6DE] disabled:opacity-65 cursor-pointer"
-            >
-              {isImproving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  <span>Polishing…</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Try sample {languageLabel} note</span>
-                </>
-              )}
-            </button>
-
-            <span className="text-[11px] text-[#7A6F62]">
-              No English needed — AI creates English &amp; Hindi
-            </span>
-          </div>
-        )}
       </div>
     </section>
   );

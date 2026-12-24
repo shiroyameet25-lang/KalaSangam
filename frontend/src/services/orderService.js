@@ -1,5 +1,3 @@
-import { MARKETPLACE_PRODUCTS } from '../data/dummyData';
-
 /**
  * Canonical order types separating direct, bulk, and negotiated purchases.
  * Never mutates marketplace listed product prices.
@@ -78,110 +76,8 @@ function nowFormatted() {
   });
 }
 
-function getSeedOrders() {
-  const saree =
-    MARKETPLACE_PRODUCTS.find((p) => p.slug === 'ajrakh-hand-block-saree' || p.id === 'ajrakh-hand-block-saree') ||
-    MARKETPLACE_PRODUCTS[0];
-  const dupatta =
-    MARKETPLACE_PRODUCTS.find((p) => p.slug === 'handwoven-cotton-dupatta' || p.id === 'handwoven-cotton-dupatta') ||
-    MARKETPLACE_PRODUCTS[0];
-
-  return [
-    {
-      id: 'KS-2026-00123',
-      buyerId: 'aarav-mehta',
-      buyerName: 'Aarav Mehta',
-      buyerEmail: 'buyer@example.com',
-      buyerPhone: '+91 XXXXX XXXXX',
-      purchaseType: 'negotiated',
-      orderType: ORDER_TYPES.NEGOTIATED_PURCHASE,
-      dealId: 'deal_seed_confirmed',
-      items: [
-        {
-          productId: dupatta.id,
-          artisanId: dupatta.artisanSlug || 'meera-devi',
-          artisanName: dupatta.artisanName || 'Meera Devi Bunkar',
-          productName: dupatta.name,
-          productImage: dupatta.image,
-          quantity: 12,
-          unitPrice: Math.max(50, Math.round((dupatta.price * 0.86) / 10) * 10),
-          listedPrice: dupatta.price,
-          subtotal: 12 * Math.max(50, Math.round((dupatta.price * 0.86) / 10) * 10),
-        },
-      ],
-      subtotal: 12 * Math.max(50, Math.round((dupatta.price * 0.86) / 10) * 10),
-      total: 12 * Math.max(50, Math.round((dupatta.price * 0.86) / 10) * 10),
-      deliveryAddress: {
-        name: 'Aarav Mehta',
-        phone: '+91 XXXXX XXXXX',
-        address: '14 Pali Hill Lane, Bandra West',
-        city: 'Mumbai',
-        state: 'Maharashtra',
-        pincode: '400050',
-      },
-      status: 'Confirmed',
-      statusHistory: [
-        { status: 'Order Placed', timestamp: '18 Dec 2026, 11:20 AM' },
-        { status: 'Confirmed', timestamp: '18 Dec 2026, 03:45 PM' },
-      ],
-      createdAt: '18 Dec 2026, 11:20 AM',
-      updatedAt: '18 Dec 2026, 03:45 PM',
-    },
-    {
-      id: 'KS-2026-00121',
-      buyerId: 'aarav-mehta',
-      buyerName: 'Aarav Mehta',
-      buyerEmail: 'buyer@example.com',
-      buyerPhone: '+91 XXXXX XXXXX',
-      purchaseType: 'direct',
-      orderType: ORDER_TYPES.DIRECT_PURCHASE,
-      dealId: null,
-      items: [
-        {
-          productId: saree.id,
-          artisanId: saree.artisanSlug || 'meera-devi',
-          artisanName: saree.artisanName || 'Meera Devi Bunkar',
-          productName: saree.name,
-          productImage: saree.image,
-          quantity: 5,
-          unitPrice: saree.price,
-          listedPrice: saree.price,
-          subtotal: 5 * saree.price,
-        },
-      ],
-      subtotal: 5 * saree.price,
-      total: 5 * saree.price,
-      deliveryAddress: {
-        name: 'Aarav Mehta',
-        phone: '+91 XXXXX XXXXX',
-        address: '14 Pali Hill Lane, Bandra West',
-        city: 'Mumbai',
-        state: 'Maharashtra',
-        pincode: '400050',
-      },
-      status: 'Shipped',
-      statusHistory: [
-        { status: 'Order Placed', timestamp: '14 Dec 2026, 09:10 AM' },
-        { status: 'Confirmed', timestamp: '14 Dec 2026, 02:30 PM' },
-        { status: 'Processing', timestamp: '15 Dec 2026, 10:00 AM' },
-        { status: 'Shipped', timestamp: '17 Dec 2026, 04:15 PM' },
-      ],
-      createdAt: '14 Dec 2026, 09:10 AM',
-      updatedAt: '17 Dec 2026, 04:15 PM',
-    },
-  ];
-}
-
 export function readOrders() {
-  if (typeof window === 'undefined') return getSeedOrders();
-  try {
-    const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
-    if (!raw) return getSeedOrders();
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : getSeedOrders();
-  } catch {
-    return getSeedOrders();
-  }
+  return [];
 }
 
 export function writeOrders(orders) {

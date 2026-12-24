@@ -11,11 +11,11 @@ import { MarketAnalysis } from '../components/pricing/MarketAnalysis';
 import { PricingHistory } from '../components/pricing/PricingHistory';
 import { PricingSummary } from '../components/pricing/PricingSummary';
 import { Button } from '../components/ui/Button';
+import { PRICING_PRODUCTS } from '../data/dummyData';
 import {
-  COMPLEXITY_OPTIONS,
-  PRICING_PRODUCTS,
-  QUALITY_OPTIONS,
-} from '../data/dummyData';
+  computeCatalogBenchmark,
+  computeTransparentRecommendation,
+} from '../utils/pricingCalculator';
 import { FadeUp } from '../components/common/MotionPrimitives';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLanguage } from '../hooks/useLanguage';
@@ -25,78 +25,6 @@ import { saveAiPricingRecord } from '../services/supabaseData';
 import { cn } from '../utils/cn';
 
 const FLOW_STEP_KEYS = ['costs', 'analyze', 'range', 'adjust', 'save'];
-
-function computeCatalogBenchmark(selectedProduct, allProducts) {
-  if (!allProducts.length) return null;
-  const targetCat = String(selectedProduct?.categoryId || selectedProduct?.category || '').toLowerCase();
-  const targetRegion = String(selectedProduct?.region || '').toLowerCase();
-
-  let pool = allProducts.filter(
-    (p) =>
-      p.price > 0 &&
-      (String(p.categoryId || '').toLowerCase() === targetCat ||
-        String(p.category || '').toLowerCase() === targetCat)
-  );
-  let basisLabel = `${pool.length} live listing${pool.length === 1 ? '' : 's'} in ${selectedProduct?.category || 'this category'}`;
-
-  if (targetRegion) {
-    const regional = pool.filter((p) => String(p.region || '').toLowerCase() === targetRegion);
-    if (regional.length >= 3) {
-      pool = regional;
-      basisLabel = `${pool.length} live listings in ${selectedProduct?.category} (${selectedProduct?.region})`;
-    }
-  }
-
-  if (pool.length === 0) {
-    pool = allProducts.filter((p) => p.price > 0);
-    basisLabel = `${pool.length} active marketplace listings`;
-  }
-
-  const prices = pool.map((p) => Number(p.price)).sort((a, b) => a - b);
-  const low = prices[0];
-  const high = prices[prices.length - 1];
-  const avg = Math.round(prices.reduce((sum, v) => sum + v, 0) / prices.length);
-  const mid = prices[Math.floor(prices.length / 2)];
-  return { low, high, avg, median: mid, sampleCount: prices.length, basisLabel };
-}
-
-function computeTransparentRecommendation(totalCost, qualityId, complexityId, benchmark) {
-  const safeCost = Math.max(totalCost, 100);
-  const qualityMult = QUALITY_OPTIONS.find((q) => q.id === qualityId)?.multiplier || 1;
-  const complexityMult = COMPLEXITY_OPTIONS.find((c) => c.id === complexityId)?.multiplier || 1;
-
-  // Transparent cost-plus formula anchored to materials + labour + positioning
-  const costPlusTarget = safeCost * 1.42 * qualityMult * complexityMult;
-  const blended = benchmark?.avg
-    ? costPlusTarget * 0.65 + benchmark.avg * 0.35
-    : costPlusTarget;
-
-  const recommended = Math.max(Math.ceil(safeCost * 1.1), Math.round(blended / 25) * 25);
-  const step = Math.max(100, Math.round((recommended * 0.14) / 25) * 25);
-
-  const belowMarket = Math.max(safeCost, recommended - step * 2);
-  const competitive = Math.max(safeCost, recommended - step);
-  const premium = recommended + step;
-  const high = recommended + step * 2;
-
-  return {
-    recommended,
-    rangeMin: competitive,
-    rangeMax: premium,
-    marketLow: benchmark?.low ?? competitive,
-    marketHigh: benchmark?.high ?? premium,
-    marketAvg: benchmark?.avg ?? recommended,
-    sampleCount: benchmark?.sampleCount ?? 0,
-    basisLabel: benchmark?.basisLabel || 'cost-plus calculation',
-    bands: [
-      { key: 'below', label: 'Below Cost-Plus', value: Math.round(belowMarket) },
-      { key: 'competitive', label: 'Competitive', value: Math.round(competitive) },
-      { key: 'recommended', label: 'Suggested', value: recommended },
-      { key: 'premium', label: 'Premium', value: Math.round(premium) },
-      { key: 'high', label: 'High', value: Math.round(high) },
-    ],
-  };
-}
 
 export function PricingAssistant() {
   useDocumentTitle('Smart Pricing Assistant');

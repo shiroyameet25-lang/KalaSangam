@@ -114,10 +114,14 @@ export function getCanvasPlacement(transform) {
 
 export function buildLightingFilter(lighting = DEFAULT_LIGHTING) {
   const brightBase = (lighting.brightness ?? 100) / 100;
-  const hlBoost = ((lighting.highlights ?? 0) / 100) * 0.1;
-  const shLift = ((lighting.shadows ?? 0) / 100) * 0.08;
-  const b = Math.max(0.75, Math.min(1.3, brightBase + hlBoost + shLift));
-  const c = Math.max(0.75, Math.min(1.3, (lighting.contrast ?? 100) / 100 - shLift * 0.25));
+  const hl = (lighting.highlights ?? 0) / 100;
+  const sh = (lighting.shadows ?? 0) / 100;
+  const b = Math.max(0.65, Math.min(1.5,
+    brightBase + (hl * 0.18) + (sh * 0.12)
+  ));
+  const c = Math.max(0.75, Math.min(1.5,
+    (lighting.contrast ?? 100) / 100 + (hl - sh) * 0.12
+  ));
   const w = Math.max(0, Math.min(0.35, ((lighting.warmth ?? 0) / 100) * 0.28));
   return `brightness(${b.toFixed(3)}) contrast(${c.toFixed(3)}) sepia(${w.toFixed(3)})`;
 }

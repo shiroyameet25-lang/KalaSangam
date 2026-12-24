@@ -656,7 +656,6 @@ export default {
     materialsLabel: 'Materials',
     techniqueLabel: 'Craft / Technique',
     listingQuality: 'Listing Quality',
-    simulatedVoiceNote: 'Simulated frontend voice demo — no microphone access required.',
     transcribedPrefix: 'Transcribed Speech',
     originalSavedHint:
       'Your original phrasing is saved alongside the English catalog so you always remain in control of your story.',
@@ -945,7 +944,7 @@ export default {
     filterAll: 'All',
     buyerPrefix: 'Buyer',
     artisanPrefix: 'Artisan',
-    demoOrderNote: 'Order saved to your KalaBackend account. No online payment gateway is charged during checkout.',
+    demoOrderNote: 'Your order is stored in the KalaBackend database. No online payment gateway is charged.',
     cancelledBanner: 'This order was cancelled.',
     statuses: {
       orderPlaced: 'Order Placed',

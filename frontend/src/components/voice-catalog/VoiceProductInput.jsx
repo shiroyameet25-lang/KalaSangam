@@ -7,12 +7,14 @@ import { AITranslationProcessing } from './AITranslationProcessing';
 import { ProfessionalProductOutput } from './ProfessionalProductOutput';
 import { Button } from '../ui/Button';
 import {
-  AI_TRANSLATION_STEPS,
-  getVoiceDemoOutput,
   getVoiceLanguage,
   saveDraftListing,
 } from '../../data/voiceCatalogData';
+import { createSpeechRecognizer, isSpeechRecognitionSupported } from '../../utils/speechToText';
+import { buildDescriptionsFromFacts, extractStructuredFacts } from '../../utils/factExtractor';
 import { useLanguage } from '../../hooks/useLanguage';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
 /**
  * Signature Multilingual Voice-to-Professional English Product Details module.
@@ -35,9 +37,12 @@ export function VoiceProductInput({
   const [englishOutput, setEnglishOutput] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [applied, setApplied] = useState(false);
+  const [speechError, setSpeechError] = useState('');
+  const [recordingStatus, setRecordingStatus] = useState('Ready');
 
   const autoStopRef = useRef(null);
   const processTimerRef = useRef(null);
+  const recognizerRef = useRef(null);
 
   const language = getVoiceLanguage(langId);
 
@@ -51,6 +56,7 @@ export function VoiceProductInput({
     return () => {
       if (autoStopRef.current) clearTimeout(autoStopRef.current);
       if (processTimerRef.current) clearInterval(processTimerRef.current);
+      try { recognizerRef.current?.abort(); } catch { /* ignore */ }
     };
   }, []);
 
@@ -65,22 +71,57 @@ export function VoiceProductInput({
     }
   };
 
-  const finishRecording = (targetLang = langId, targetVariant = variantIdx) => {
+  const finishRecording = () => {
     clearTimers();
-    const demo = getVoiceDemoOutput(targetLang, targetVariant);
-    setTranscript(demo.original);
+    try { recognizerRef.current?.stop(); } catch { /* ignore */ }
+    recognizerRef.current = null;
+    setRecordingStatus('Processing');
     setPhase('captured');
     setApplied(false);
   };
 
   const handleStartRecording = () => {
     clearTimers();
+    setSpeechError('');
+    setTranscript('');
+    setEnglishOutput(null);
     setSeconds(0);
     setPhase('recording');
+    setRecordingStatus('Listening...');
     setApplied(false);
-    autoStopRef.current = setTimeout(() => {
-      finishRecording(langId, variantIdx);
-    }, 3200);
+    if (!isSpeechRecognitionSupported()) {
+      setSpeechError('Speech recognition is not available in this browser. Please type or paste the product description.');
+      setRecordingStatus('Error');
+      setPhase('idle');
+      return;
+    }
+    const recognizer = createSpeechRecognizer({
+      langId,
+      onStart: () => setRecordingStatus('Listening...'),
+      onInterim: () => {},
+      onFinal: (chunk) => setTranscript((prev) => (prev ? `${prev} ${chunk}`.trim() : chunk)),
+      onError: (err) => {
+        setSpeechError(err.message);
+        setRecordingStatus('Error');
+        setPhase('captured');
+      },
+      onEnd: () => {
+        recognizerRef.current = null;
+        setRecordingStatus((prev) => (prev === 'Error' ? 'Error' : 'Completed'));
+        setPhase((prev) => (prev === 'recording' ? 'captured' : prev));
+      },
+      timeoutMs: 60000,
+    });
+    if (!recognizer) return;
+    recognizerRef.current = recognizer;
+    try {
+      recognizer.start();
+      autoStopRef.current = setTimeout(() => finishRecording(), 60000);
+    } catch {
+      setSpeechError('Could not start the microphone. Check browser permission and try again.');
+      setRecordingStatus('Error');
+      setPhase('idle');
+    }
   };
 
   const handleLanguageChange = (nextId) => {
@@ -96,55 +137,83 @@ export function VoiceProductInput({
   };
 
   const handleRecordAgain = () => {
-    setVariantIdx((prev) => prev + 1);
-    clearTimers();
-    setSeconds(0);
-    setEnglishOutput(null);
-    setIsEditing(false);
-    setApplied(false);
-    setPhase('recording');
-    const nextVariant = variantIdx + 1;
-    autoStopRef.current = setTimeout(() => {
-      finishRecording(langId, nextVariant);
-    }, 3000);
+    handleStartRecording();
   };
 
-  const runAIGeneration = (nextVariant = variantIdx) => {
-    clearTimers();
+  const runAIGeneration = async () => {
+    const text = transcript.trim();
+    if (!text) {
+      setSpeechError('Speak or type a real product description before generating.');
+      setRecordingStatus('Error');
+      return;
+    }
     setPhase('processing');
-    setProgress(8);
-    setActiveStep(0);
+    setProgress(20);
+    setActiveStep(1);
     setIsEditing(false);
     setApplied(false);
+    setSpeechError('');
+    setRecordingStatus('Processing');
 
-    let current = 8;
-    processTimerRef.current = setInterval(() => {
-      current += 10;
-      const stepIndex = Math.min(
-        AI_TRANSLATION_STEPS.length - 1,
-        Math.floor((current / 100) * AI_TRANSLATION_STEPS.length)
-      );
-      setProgress(Math.min(100, current));
-      setActiveStep(stepIndex);
+    const facts = extractStructuredFacts(text, langId);
+    let built = buildDescriptionsFromFacts(facts, variantIdx);
+    setProgress(65);
+    setActiveStep(2);
 
-      if (current >= 100) {
-        clearTimers();
-        setTimeout(() => {
-          const demo = getVoiceDemoOutput(langId, nextVariant);
-          setEnglishOutput({
-            title: demo.title,
-            description: demo.description,
-            highlights: [...demo.highlights],
-            materials: demo.materials,
-            technique: demo.technique,
-            category: demo.category,
-            keywords: [...demo.keywords],
-            qualityScore: demo.qualityScore,
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 18000);
+      const statusResp = await fetch(`${API_BASE}/api/ai/status`, { signal: ctrl.signal });
+      if (statusResp.ok) {
+        const statusBody = await statusResp.json().catch(() => null);
+        if (statusBody?.data?.geminiConfigured) {
+          const resp = await fetch(`${API_BASE}/api/ai/catalog`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ transcript: text, sourceLanguage: langId }),
+            signal: ctrl.signal,
           });
-          setPhase('done');
-        }, 260);
+          const body = await resp.json().catch(() => null);
+          if (resp.ok && body?.data?.englishDescription && body?.data?.hindiDescription) {
+            built = {
+              ...built,
+              en: {
+                ...built.en,
+                title: body.data.englishTitle || built.en.title,
+                description: body.data.englishDescription,
+              },
+              hi: {
+                ...built.hi,
+                title: body.data.hindiTitle || built.hi.title,
+                description: body.data.hindiDescription,
+              },
+            };
+          } else {
+            setSpeechError('AI writing service was unavailable. The listing uses verified local facts instead.');
+          }
+        } else {
+          setSpeechError('AI writing service is not configured. The listing uses verified local facts instead.');
+        }
       }
-    }, 280);
+      clearTimeout(timer);
+    } catch {
+      setSpeechError('AI writing timed out. The listing uses verified local facts instead.');
+    }
+
+    setEnglishOutput({
+      title: built.en.title,
+      description: built.en.description,
+      highlights: built.en.highlights,
+      materials: facts.material?.join(' · ') || '',
+      technique: facts.craftTechnique || '',
+      category: facts.category || '',
+      keywords: facts.descriptionFacts || [],
+      qualityScore: facts.descriptionFacts?.length ? 80 : 60,
+    });
+    setProgress(100);
+    setActiveStep(4);
+    setRecordingStatus('Completed');
+    setPhase('done');
   };
 
   const persistDraftAndApply = () => {
@@ -169,13 +238,9 @@ export function VoiceProductInput({
   };
 
   const handleRegenerate = () => {
-    const nextVariant = variantIdx + 1;
+    const nextVariant = (variantIdx + 1) % 3;
     setVariantIdx(nextVariant);
-    const demo = getVoiceDemoOutput(langId, nextVariant);
-    if (transcript === getVoiceDemoOutput(langId, variantIdx).original) {
-      setTranscript(demo.original);
-    }
-    runAIGeneration(nextVariant);
+    runAIGeneration();
   };
 
   return (
@@ -262,8 +327,13 @@ export function VoiceProductInput({
                   {t('cataloger.startRecording')}
                 </Button>
                 <p className="mt-2.5 text-[11px] text-[#7A6F62]">
-                  {t('cataloger.simulatedVoiceNote')}
+                  Real microphone transcription · {recordingStatus}
                 </p>
+                {speechError && (
+                  <p role="alert" className="mt-2 max-w-md rounded-xl border border-[#EBCAB9] bg-[#FCF4F0] px-3 py-2 text-xs text-[#963E1F]">
+                    {speechError}
+                  </p>
+                )}
               </motion.div>
             )}
 

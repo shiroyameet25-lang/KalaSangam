@@ -112,19 +112,26 @@ app.get('/api/ai/status', async (_req, res) => {
 
   let imageStudioOnline = false;
   let imageStudioModel = null;
+  let imageStudioModelLoaded = false;
+  let imageStudioMissingDependencies = [];
   if (aiServiceUrl) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 2500);
       const resp = await fetch(`${aiServiceUrl}/health`, { signal: ctrl.signal });
-      clearTimeout(timer);
       if (resp.ok) {
         const body = await resp.json();
         imageStudioOnline = Boolean(body?.ok);
         imageStudioModel = body?.model || null;
+        imageStudioModelLoaded = Boolean(body?.model_loaded);
+        imageStudioMissingDependencies = Array.isArray(body?.missing_dependencies)
+          ? body.missing_dependencies
+          : [];
       }
     } catch {
       imageStudioOnline = false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -136,6 +143,9 @@ app.get('/api/ai/status', async (_req, res) => {
       imageStudioServiceConfigured: Boolean(aiServiceUrl),
       imageStudioOnline,
       imageStudioModel,
+      imageStudioModelLoaded,
+      imageStudioMissingDependencies,
+      imageStudioMissingConfig: aiServiceUrl ? null : 'AI_SERVICE_URL',
       removeBgConfigured,
     },
   });
@@ -261,30 +271,41 @@ app.post('/api/ai/image-studio/process', async (req, res) => {
 
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 60000);
-    const resp = await fetch(`${aiServiceUrl}/process`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body || {}),
-      signal: ctrl.signal,
-    });
-    clearTimeout(timer);
+    const timer = setTimeout(() => ctrl.abort(), 180000);
+    let resp;
+    try {
+      resp = await fetch(`${aiServiceUrl}/process`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req.body || {}),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
     const payload = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      res.status(resp.status).json({
+      const detail = Array.isArray(payload?.detail)
+        ? payload.detail.map((item) => item?.msg).filter(Boolean).join('; ')
+        : typeof payload?.detail === 'string'
+          ? payload.detail
+          : null;
+      const status = resp.status === 503 || resp.status === 500 ? 503 : resp.status;
+      res.status(status).json({
         success: false,
-        code: 'AI_SERVICE_ERROR',
-        message: payload?.detail || 'AI Image Studio service returned an error.',
+        code: status === 503 ? 'AI_MODEL_UNAVAILABLE' : 'AI_SERVICE_ERROR',
+        message: detail || 'AI Image Studio could not process this image.',
       });
       return;
     }
     res.json({ success: true, data: payload });
   } catch (err) {
-    res.status(503).json({
+    const timedOut = err?.name === 'AbortError';
+    res.status(timedOut ? 504 : 503).json({
       success: false,
-      code: 'AI_SERVICE_UNAVAILABLE',
-      message: err?.name === 'AbortError'
-        ? 'AI Image Studio service timed out.'
+      code: timedOut ? 'AI_SERVICE_TIMEOUT' : 'AI_SERVICE_UNAVAILABLE',
+      message: timedOut
+        ? 'AI Image Studio processing timed out. The model may still be loading; please retry.'
         : 'Python BiRefNet/OpenCV service is unreachable.',
     });
   }

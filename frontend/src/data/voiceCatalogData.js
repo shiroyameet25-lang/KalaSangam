@@ -409,15 +409,10 @@ export const VOICE_DEMO_OUTPUTS = {
   ],
 };
 
-export const DRAFT_LISTING_STORAGE_KEY = 'kalasangam_demo_draft_listing_v1';
+export const DRAFT_LISTING_STORAGE_KEY = 'kalasangam_draft_listing_v1';
 
 export function getVoiceLanguage(id) {
   return VOICE_LANGUAGES.find((l) => l.id === id) || VOICE_LANGUAGES[0];
-}
-
-export function getVoiceDemoOutput(langId, variantIndex = 0) {
-  const list = VOICE_DEMO_OUTPUTS[langId] || VOICE_DEMO_OUTPUTS.gu;
-  return list[variantIndex % list.length];
 }
 
 export function saveDraftListing(listing) {

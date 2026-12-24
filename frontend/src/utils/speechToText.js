@@ -23,10 +23,12 @@ export function isSpeechRecognitionSupported() {
 
 export function createSpeechRecognizer({
   langId = 'gu',
+  onStart,
   onInterim,
   onFinal,
   onError,
   onEnd,
+  timeoutMs = 60000,
 }) {
   if (!isSpeechRecognitionSupported()) {
     onError?.({
@@ -44,6 +46,17 @@ export function createSpeechRecognizer({
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
+  recognition._kalasangamTimeout = setTimeout(() => {
+    try {
+      recognition.stop();
+    } catch {
+      // Ignore stop errors; onend still releases the caller state.
+    }
+  }, timeoutMs);
+
+  recognition.onstart = () => {
+    onStart?.();
+  };
 
   recognition.onresult = (event) => {
     let interimText = '';
@@ -78,6 +91,7 @@ export function createSpeechRecognizer({
   };
 
   recognition.onend = () => {
+    clearTimeout(recognition._kalasangamTimeout);
     onEnd?.();
   };
 
