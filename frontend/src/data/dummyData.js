@@ -1278,9 +1278,9 @@ export const MARKETPLACE_PRICE_RANGES = [
 ];
 
 export const MARKETPLACE_SORT_OPTIONS = [
+  { id: 'newest', label: 'Newest First', i18nKey: 'marketplace.newest' },
   { id: 'recommended', label: 'Recommended', i18nKey: 'marketplace.recommended' },
   { id: 'trending', label: 'Trending', i18nKey: 'marketplace.trending' },
-  { id: 'newest', label: 'Newest', i18nKey: 'marketplace.newest' },
   { id: 'price-low', label: 'Price: Low to High', i18nKey: 'marketplace.priceLow' },
   { id: 'price-high', label: 'Price: High to Low', i18nKey: 'marketplace.priceHigh' },
   { id: 'highest-rated', label: 'Highest Rated', i18nKey: 'catalog.sort.highestRated' },

@@ -36,6 +36,7 @@ const corsOptions = {
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
+  exposedHeaders: ['X-AI-Provider', 'X-Model-Id', 'X-Coverage-Ratio'],
 };
 
 app.use(cors(corsOptions));
@@ -111,25 +112,35 @@ app.get('/api/ai/status', async (_req, res) => {
   const removeBgConfigured = Boolean((process.env.REMOVE_BG_API_KEY || '').trim());
 
   let imageStudioOnline = false;
+  let imageStudioStatus = aiServiceUrl ? 'offline' : 'unconfigured';
   let imageStudioModel = null;
   let imageStudioModelLoaded = false;
   let imageStudioMissingDependencies = [];
+  let imageStudioError = null;
   if (aiServiceUrl) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
     try {
       const resp = await fetch(`${aiServiceUrl}/health`, { signal: ctrl.signal });
-      if (resp.ok) {
-        const body = await resp.json();
-        imageStudioOnline = Boolean(body?.ok);
-        imageStudioModel = body?.model || null;
-        imageStudioModelLoaded = Boolean(body?.model_loaded);
-        imageStudioMissingDependencies = Array.isArray(body?.missing_dependencies)
+      const body = await resp.json().catch(() => null);
+      if (body && typeof body === 'object') {
+        imageStudioModel = body.model || null;
+        imageStudioModelLoaded = Boolean(body.model_loaded);
+        imageStudioMissingDependencies = Array.isArray(body.missing_dependencies)
           ? body.missing_dependencies
           : [];
+        imageStudioStatus = body.status || (body.ok ? 'ready' : 'error');
+        imageStudioError = body.error || null;
+        imageStudioOnline = Boolean(resp.ok && body.ok && body.model_loaded);
+      } else {
+        imageStudioOnline = false;
+        imageStudioStatus = 'error';
+        imageStudioError = 'AI service returned an invalid health response.';
       }
     } catch {
       imageStudioOnline = false;
+      imageStudioStatus = 'offline';
+      imageStudioError = 'Python FastAPI BiRefNet service is not running or unreachable.';
     } finally {
       clearTimeout(timer);
     }
@@ -142,6 +153,8 @@ app.get('/api/ai/status', async (_req, res) => {
       geminiModel: geminiConfigured ? (process.env.GEMINI_MODEL || 'gemini-2.0-flash') : null,
       imageStudioServiceConfigured: Boolean(aiServiceUrl),
       imageStudioOnline,
+      imageStudioStatus,
+      imageStudioError,
       imageStudioModel,
       imageStudioModelLoaded,
       imageStudioMissingDependencies,
@@ -271,6 +284,107 @@ RULES:
     });
   }
 });
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+app.post(
+  '/api/ai/image-studio/remove-background',
+  express.raw({ type: 'multipart/form-data', limit: '20mb' }),
+  async (req, res) => {
+    const aiServiceUrl = (process.env.AI_SERVICE_URL || '').trim().replace(/\/+$/, '');
+    if (!aiServiceUrl) {
+      res.status(503).json({
+        success: false,
+        code: 'AI_SERVICE_UNAVAILABLE',
+        message: 'AI service is not configured (set AI_SERVICE_URL on the backend).',
+      });
+      return;
+    }
+
+    const contentType = String(req.headers['content-type'] || '');
+    if (!contentType.toLowerCase().includes('multipart/form-data')) {
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_UPLOAD',
+        message: 'Image upload failed. Expected multipart/form-data with field "image".',
+      });
+      return;
+    }
+
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({
+        success: false,
+        code: 'EMPTY_UPLOAD',
+        message: 'Image upload failed. No image data received.',
+      });
+      return;
+    }
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 210000);
+      let resp;
+      try {
+        resp = await fetch(`${aiServiceUrl}/remove-background`, {
+          method: 'POST',
+          headers: { 'Content-Type': contentType },
+          body: req.body,
+          signal: ctrl.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!resp.ok) {
+        const payload = await resp.json().catch(() => ({}));
+        const detail = Array.isArray(payload?.detail)
+          ? payload.detail.map((item) => item?.msg).filter(Boolean).join('; ')
+          : typeof payload?.detail === 'string'
+            ? payload.detail
+            : null;
+        const status = resp.status === 503 || resp.status === 500 ? 503 : resp.status;
+        res.status(status).json({
+          success: false,
+          code: status === 503 ? 'AI_MODEL_UNAVAILABLE' : 'AI_SERVICE_ERROR',
+          message: detail || 'Background removal request failed.',
+        });
+        return;
+      }
+
+      const respContentType = String(resp.headers.get('content-type') || '').toLowerCase();
+      const pngBuffer = Buffer.from(await resp.arrayBuffer());
+      const hasPngSignature =
+        pngBuffer.length > 8 && pngBuffer.subarray(0, 8).equals(PNG_SIGNATURE);
+
+      if (!respContentType.includes('image/png') || !hasPngSignature) {
+        res.status(502).json({
+          success: false,
+          code: 'INVALID_IMAGE_RESPONSE',
+          message: 'Invalid image response from AI background removal service.',
+        });
+        return;
+      }
+
+      res.setHeader('Content-Type', 'image/png');
+      const providerHeader = resp.headers.get('x-ai-provider');
+      const modelHeader = resp.headers.get('x-model-id');
+      const coverageHeader = resp.headers.get('x-coverage-ratio');
+      if (providerHeader) res.setHeader('X-AI-Provider', providerHeader);
+      if (modelHeader) res.setHeader('X-Model-Id', modelHeader);
+      if (coverageHeader) res.setHeader('X-Coverage-Ratio', coverageHeader);
+      res.send(pngBuffer);
+    } catch (err) {
+      const timedOut = err?.name === 'AbortError';
+      res.status(timedOut ? 504 : 503).json({
+        success: false,
+        code: timedOut ? 'AI_SERVICE_TIMEOUT' : 'AI_SERVICE_UNAVAILABLE',
+        message: timedOut
+          ? 'Background removal request timed out. The BiRefNet model may still be running; please retry.'
+          : 'AI service is not running or unreachable on AI_SERVICE_URL.',
+      });
+    }
+  }
+);
 
 app.post('/api/ai/image-studio/process', async (req, res) => {
   const aiServiceUrl = (process.env.AI_SERVICE_URL || '').trim().replace(/\/+$/, '');
@@ -412,9 +526,8 @@ app.get('/api/products', async (req, res, next) => {
       .from('products')
       .select(PRODUCT_SELECT)
       .in('status', ['published', 'low_stock', 'out_of_stock'])
-      .order('featured', { ascending: false })
-      .order('trending', { ascending: false })
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false });
 
     if (req.query.region && req.query.region !== 'All Regions') {
       query = query.eq('region', String(req.query.region));
@@ -834,7 +947,54 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`KalaSangam backend running at http://localhost:${PORT}`);
   console.log(`Supabase configured: ${isSupabaseConfigured ? 'YES' : 'NO'}`);
 });
+
+server.on('error', async (err) => {
+  if (err?.code === 'EADDRINUSE') {
+    console.error(
+      `Port ${PORT} is already in use. Another KalaSangam backend instance may already be running. Stop the existing process or use the existing backend instance.`
+    );
+
+    // Probe the existing listener (never kill processes or switch ports).
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2000);
+      try {
+        const resp = await fetch(`http://localhost:${PORT}/api/health`, {
+          signal: ctrl.signal,
+        });
+        const body = await resp.json().catch(() => null);
+        if (resp.ok && body?.success && body?.message?.includes('KalaSangam')) {
+          console.log(
+            `Confirmed existing KalaSangam backend is healthy at http://localhost:${PORT}/api/health. Reusing existing instance.`
+          );
+          process.exitCode = 0;
+          return;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      // Port is occupied by an unresponsive or non-KalaSangam process.
+    }
+
+    process.exitCode = 1;
+    return;
+  }
+
+  console.error('[Backend] Server startup error:', err?.message || err);
+  process.exitCode = 1;
+});
+
+function shutdownGracefully() {
+  server.close(() => {
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on('SIGINT', shutdownGracefully);
+process.on('SIGTERM', shutdownGracefully);

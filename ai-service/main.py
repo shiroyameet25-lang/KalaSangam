@@ -17,18 +17,83 @@ import io
 import importlib
 import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Tuple
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from PIL import Image
 
-app = FastAPI(title="KalaSangam AI Image Studio (BiRefNet + OpenCV)", version="1.0.0")
 logger = logging.getLogger(__name__)
+
+MODEL_ID = os.getenv("BIREFNET_MODEL_ID", "ZhengPeng7/BiRefNet")
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+_model_lock = threading.Lock()
+_model_state = {
+    "status": "idle",  # idle | loading | ready | error
+    "error": None,
+}
+
+
+def _check_dependencies() -> list[str]:
+    missing = []
+    required_imports = {
+        "torch": "torch",
+        "torchvision": "torchvision.transforms",
+        "transformers": "transformers",
+        "cv2": "cv2",
+        "PIL": "PIL",
+    }
+    for package, import_name in required_imports.items():
+        try:
+            imported = importlib.import_module(import_name)
+            if package == "transformers" and not hasattr(
+                imported, "AutoModelForImageSegmentation"
+            ):
+                missing.append("transformers.AutoModelForImageSegmentation")
+        except Exception:
+            missing.append(package)
+    return missing
+
+
+def _warmup_birefnet() -> None:
+    missing = _check_dependencies()
+    if missing:
+        _model_state["status"] = "error"
+        _model_state["error"] = (
+            f"Missing Python dependencies: {', '.join(missing)}. "
+            "Install packages from ai-service/requirements.txt."
+        )
+        return
+    try:
+        load_birefnet()
+    except Exception as exc:
+        logger.exception("Startup BiRefNet warmup failed")
+        _model_state["status"] = "error"
+        _model_state["error"] = (
+            f"BiRefNet model {MODEL_ID} failed to load: {exc}"
+        )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    thread = threading.Thread(target=_warmup_birefnet, name="birefnet-warmup", daemon=True)
+    thread.start()
+    yield
+
+
+app = FastAPI(
+    title="KalaSangam AI Image Studio (BiRefNet + OpenCV)",
+    version="1.1.0",
+    lifespan=lifespan,
+)
 
 allowed_origins = [
     o.strip()
@@ -40,9 +105,8 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-AI-Provider", "X-Model-Id", "X-Coverage-Ratio"],
 )
-
-MODEL_ID = os.getenv("BIREFNET_MODEL_ID", "ZhengPeng7/BiRefNet")
 
 PRESET_BACKGROUNDS: dict[str, Tuple[int, int, int] | None] = {
     "clean-white": (250, 249, 247),
@@ -62,15 +126,10 @@ class ProcessRequest(BaseModel):
 
 
 @lru_cache(maxsize=1)
-def load_birefnet():
-    try:
-        import torch
-        from torchvision import transforms
-        from transformers import AutoModelForImageSegmentation
-    except ImportError as exc:
-        raise RuntimeError(
-            "BiRefNet dependencies are missing. Install torch, torchvision, and transformers from ai-service/requirements.txt."
-        ) from exc
+def _load_birefnet_cached():
+    import torch
+    from torchvision import transforms
+    from transformers import AutoModelForImageSegmentation
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = AutoModelForImageSegmentation.from_pretrained(MODEL_ID, trust_remote_code=True)
@@ -89,6 +148,38 @@ def load_birefnet():
     return torch, device, model_dtype, model, transform
 
 
+def load_birefnet():
+    if _load_birefnet_cached.cache_info().currsize > 0:
+        return _load_birefnet_cached()
+    with _model_lock:
+        if _load_birefnet_cached.cache_info().currsize > 0:
+            return _load_birefnet_cached()
+        _model_state["status"] = "loading"
+        _model_state["error"] = None
+        try:
+            import torch  # noqa: F401
+            from torchvision import transforms  # noqa: F401
+            from transformers import AutoModelForImageSegmentation  # noqa: F401
+        except ImportError as exc:
+            msg = (
+                "BiRefNet dependencies are missing. Install torch, torchvision, "
+                "and transformers from ai-service/requirements.txt."
+            )
+            _model_state["status"] = "error"
+            _model_state["error"] = msg
+            raise RuntimeError(msg) from exc
+
+        try:
+            bundle = _load_birefnet_cached()
+        except Exception as exc:
+            _model_state["status"] = "error"
+            _model_state["error"] = f"BiRefNet model {MODEL_ID} failed to load: {exc}"
+            raise
+        _model_state["status"] = "ready"
+        _model_state["error"] = None
+        return bundle
+
+
 def decode_image(raw: str) -> Image.Image:
     payload = raw.split(",", 1)[1] if "," in raw and raw.startswith("data:") else raw
     try:
@@ -96,6 +187,47 @@ def decode_image(raw: str) -> Image.Image:
         return Image.open(io.BytesIO(data)).convert("RGB")
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid image payload.") from exc
+
+
+def decode_image_bytes(data: bytes) -> Image.Image:
+    if not data:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image is too large (max 20 MB).")
+    try:
+        with Image.open(io.BytesIO(data)) as parsed:
+            return parsed.convert("RGB")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image file. Upload a valid JPG, PNG, or WEBP image.",
+        ) from exc
+
+
+def _run_segmentation(img: Image.Image) -> Tuple[np.ndarray, float]:
+    try:
+        alpha_mask = extract_alpha_mask(img)
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        logger.exception("BiRefNet model loading or segmentation failed")
+        detail = (
+            "BiRefNet dependencies are missing. Install the packages from ai-service/requirements.txt."
+            if isinstance(exc, RuntimeError) and "dependencies are missing" in str(exc)
+            else (
+                f"BiRefNet model {MODEL_ID} could not be loaded. Check model access, "
+                "the model cache, and available memory, then retry."
+            )
+        )
+        raise HTTPException(status_code=503, detail=detail) from exc
+
+    coverage = float((alpha_mask > 127).mean())
+    if coverage < 0.01 or coverage > 0.96:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not isolate the product cleanly. Please retry or use another image.",
+        )
+    return alpha_mask, coverage
 
 
 def extract_alpha_mask(image: Image.Image) -> np.ndarray:
@@ -173,62 +305,67 @@ def pil_to_data_url(img: Image.Image) -> str:
 
 @app.get("/health")
 def health():
-    missing = []
-    required_imports = {
-        "torch": "torch",
-        "torchvision": "torchvision.transforms",
-        "transformers": "transformers",
-        "cv2": "cv2",
-        "PIL": "PIL",
-    }
-    for package, import_name in required_imports.items():
-        try:
-            imported = importlib.import_module(import_name)
-            if package == "transformers" and not hasattr(
-                imported, "AutoModelForImageSegmentation"
-            ):
-                missing.append("transformers.AutoModelForImageSegmentation")
-        except Exception:
-            missing.append(package)
+    missing = _check_dependencies()
     deps_ok = not missing
-    return {
-        "ok": deps_ok,
+    model_loaded = _load_birefnet_cached.cache_info().currsize > 0
+    status = "ready" if deps_ok and model_loaded else _model_state["status"]
+    error = _model_state["error"]
+    if not deps_ok:
+        status = "error"
+        error = f"Missing Python dependencies: {', '.join(missing)}."
+    elif status == "idle":
+        status = "loading"
+
+    payload = {
+        "ok": deps_ok and model_loaded,
+        "status": status,
         "service": "kalasangam-ai-image-studio",
         "model": MODEL_ID,
         "dependencies_installed": deps_ok,
         "missing_dependencies": missing,
-        "model_loaded": load_birefnet.cache_info().currsize > 0,
+        "model_loaded": model_loaded,
+        "error": error,
     }
+    if not payload["ok"]:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
+@app.post("/remove-background")
+async def remove_background(image: UploadFile = File(...)):
+    content_type = (image.content_type or "").lower()
+    if content_type and not content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="Image upload failed. Please upload a JPG, PNG, or WEBP image.",
+        )
+    raw_bytes = await image.read()
+    img = decode_image_bytes(raw_bytes)
+    alpha_mask, coverage = _run_segmentation(img)
+
+    # Return original product RGB pixels paired with the real BiRefNet alpha channel.
+    rgba = np.dstack([np.array(img), alpha_mask])
+    cutout_rgba = Image.fromarray(rgba, mode="RGBA")
+    buf = io.BytesIO()
+    cutout_rgba.save(buf, format="PNG")
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png",
+        headers={
+            "X-AI-Provider": "birefnet-opencv",
+            "X-Model-Id": MODEL_ID,
+            "X-Coverage-Ratio": f"{coverage:.4f}",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post("/process")
 def process_image(req: ProcessRequest):
     img = decode_image(req.image_base64)
-    try:
-        alpha_mask = extract_alpha_mask(img)
-    except Exception as exc:
-        if isinstance(exc, HTTPException):
-            raise
-        logger.exception("BiRefNet model loading or segmentation failed")
-        detail = (
-            "BiRefNet dependencies are missing. Install the packages from ai-service/requirements.txt."
-            if isinstance(exc, RuntimeError) and "dependencies are missing" in str(exc)
-            else (
-                f"BiRefNet model {MODEL_ID} could not be loaded. Check model access, "
-                "the model cache, and available memory, then retry."
-            )
-        )
-        raise HTTPException(
-            status_code=503,
-            detail=detail,
-        ) from exc
-
-    coverage = float((alpha_mask > 127).mean())
-    if coverage < 0.01 or coverage > 0.96:
-        raise HTTPException(
-            status_code=422,
-            detail="Could not isolate the product cleanly. Please retry or use another image.",
-        )
+    alpha_mask, coverage = _run_segmentation(img)
 
     rgb = np.array(img)
     corrected = correct_lighting_opencv(rgb, req.brightness, req.contrast)

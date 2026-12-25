@@ -84,6 +84,8 @@ export async function mapDbProductToUi(row, index = 0) {
   const category = row.category || null;
   const subcategory = row.subcategory || null;
 
+  const createdAtMs = row.created_at ? Date.parse(row.created_at) || 0 : 0;
+
   return {
     id: row.slug,
     dbId: row.id,
@@ -152,7 +154,8 @@ export async function mapDbProductToUi(row, index = 0) {
     status: statusLabel,
     dbStatus: row.status,
     views: Number(row.views) || 0,
-    dateOrder: index + 1,
+    dateOrder: createdAtMs || index + 1,
+    createdAtMs,
     trendLabel: row.trending ? 'Trending' : null,
     trendValue: row.trending ? 'Popular right now' : '',
     isCatalogSample: Boolean(row.is_catalog_sample),
@@ -270,9 +273,8 @@ export async function fetchProductsFromDb({ includeOwnUserId = null } = {}) {
   let query = sb
     .from('products')
     .select(PRODUCT_SELECT)
-    .order('featured', { ascending: false })
-    .order('trending', { ascending: false })
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false });
 
   if (!includeOwnUserId) {
     query = query.in('status', ['published', 'low_stock', 'out_of_stock']);

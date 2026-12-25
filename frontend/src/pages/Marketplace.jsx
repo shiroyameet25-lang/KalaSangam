@@ -80,7 +80,7 @@ export function Marketplace() {
   useDocumentTitle('Marketplace');
   const { t } = useLanguage();
   const { stockMap } = useCommerce();
-  const { products: liveProducts, loading } = useCatalog();
+  const { products: liveProducts, loading, refreshCatalog } = useCatalog();
   const MARKETPLACE_PRODUCTS = liveProducts;
   const FEATURED_PRODUCTS = useMemo(
     () => liveProducts.filter((p) => p.featured),
@@ -100,7 +100,7 @@ export function Marketplace() {
   const [bulkOnly, setBulkOnly] = useState(false);
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [trendingOnly, setTrendingOnly] = useState(false);
-  const [sortBy, setSortBy] = useState('recommended');
+  const [sortBy, setSortBy] = useState('newest');
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
 
   const { savedIds, toggleSaved, isArtisan } = useAuth();
@@ -110,6 +110,11 @@ export function Marketplace() {
 
   const opportunitiesRef = useRef(null);
   const catalogRef = useRef(null);
+
+  // Revalidate marketplace listings silently on entry so newly published products appear immediately.
+  useEffect(() => {
+    refreshCatalog({ silent: true });
+  }, [refreshCatalog]);
 
   useEffect(() => {
     if (liveProducts.length > 0) {
@@ -280,10 +285,17 @@ export function Marketplace() {
       seen.add(item.id);
       return true;
     });
+    const getTimestamp = (item) =>
+      Number(item.createdAtMs) || (item.createdAt ? Date.parse(item.createdAt) || 0 : 0);
+
     if (sortBy === 'trending') {
       sorted.sort((a, b) => (b.trending ? 1 : 0) - (a.trending ? 1 : 0) || b.views - a.views);
     } else if (sortBy === 'newest') {
-      sorted.sort((a, b) => b.dateOrder - a.dateOrder);
+      sorted.sort((a, b) => {
+        const diff = getTimestamp(b) - getTimestamp(a);
+        if (diff !== 0) return diff;
+        return String(b.dbId || b.id).localeCompare(String(a.dbId || a.id));
+      });
     } else if (sortBy === 'highest-rated') {
       sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0) || b.views - a.views);
     } else if (sortBy === 'most-viewed') {
@@ -301,6 +313,7 @@ export function Marketplace() {
     }
     return sorted;
   }, [
+    MARKETPLACE_PRODUCTS,
     searchQuery,
     category,
     subcategory,
@@ -400,7 +413,7 @@ export function Marketplace() {
     setBulkOnly(false);
     setFeaturedOnly(false);
     setTrendingOnly(false);
-    setSortBy('recommended');
+    setSortBy('newest');
   };
 
   const handleToggleFavorite = (id) => {

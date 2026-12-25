@@ -45,9 +45,9 @@ const CATEGORY_ICONS = {
 };
 
 const SORT_OPTIONS = [
+  { id: 'newest', labelKey: 'marketplace.newest' },
   { id: 'recommended', labelKey: 'marketplace.recommended' },
   { id: 'trending', labelKey: 'marketplace.trending' },
-  { id: 'newest', labelKey: 'marketplace.newest' },
   { id: 'price-low', labelKey: 'marketplace.priceLow' },
   { id: 'price-high', labelKey: 'marketplace.priceHigh' },
 ];
@@ -215,7 +215,7 @@ export function HomeMarketplaceSection() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [location, setLocation] = useState('All India');
-  const [sortBy, setSortBy] = useState('recommended');
+  const [sortBy, setSortBy] = useState('newest');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const trendingProducts = useMemo(
@@ -245,11 +245,18 @@ export function HomeMarketplaceSection() {
       return matchesSearch && matchesCategory && matchesLocation;
     });
 
+    const getTimestamp = (item) =>
+      Number(item.createdAtMs) || (item.createdAt ? Date.parse(item.createdAt) || 0 : 0);
+
     const sorted = [...list];
     if (sortBy === 'trending') {
       sorted.sort((a, b) => (b.trending ? 1 : 0) - (a.trending ? 1 : 0) || b.views - a.views);
     } else if (sortBy === 'newest') {
-      sorted.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0) || b.dateOrder - a.dateOrder);
+      sorted.sort((a, b) => {
+        const diff = getTimestamp(b) - getTimestamp(a);
+        if (diff !== 0) return diff;
+        return String(b.dbId || b.id).localeCompare(String(a.dbId || a.id));
+      });
     } else if (sortBy === 'price-low') {
       sorted.sort((a, b) => a.price - b.price);
     } else if (sortBy === 'price-high') {
@@ -266,10 +273,10 @@ export function HomeMarketplaceSection() {
     setSearch('');
     setCategory('All');
     setLocation('All India');
-    setSortBy('recommended');
+    setSortBy('newest');
   };
 
-  const hasActiveFilters = search || category !== 'All' || location !== 'All India' || sortBy !== 'recommended';
+  const hasActiveFilters = search || category !== 'All' || location !== 'All India' || sortBy !== 'newest';
 
   return (
     <section

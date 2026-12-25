@@ -18,13 +18,13 @@ export function CatalogProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const refreshCatalog = useCallback(async ({ includeOwnUserId = null } = {}) => {
+  const refreshCatalog = useCallback(async ({ includeOwnUserId = null, silent = false } = {}) => {
     if (!isSupabaseConfigured) {
       setLoading(false);
       setError('Supabase is not configured.');
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [cats, arts, prods] = await Promise.all([
@@ -39,7 +39,7 @@ export function CatalogProvider({ children }) {
       console.error('[CatalogContext] Failed to load catalog from Supabase:', err?.message);
       setError(err?.message || 'Could not load catalog.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 

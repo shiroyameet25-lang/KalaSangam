@@ -48,6 +48,61 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+async function buildAlphaMaskFromCutoutUrl(objectUrl) {
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Invalid image response from background removal service.'));
+    el.src = objectUrl;
+  });
+
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) {
+    throw new Error('Invalid image response from background removal service.');
+  }
+
+  const readCanvas = document.createElement('canvas');
+  readCanvas.width = w;
+  readCanvas.height = h;
+  const rctx = readCanvas.getContext('2d', { willReadFrequently: true });
+  rctx.drawImage(img, 0, 0, w, h);
+  const srcData = rctx.getImageData(0, 0, w, h).data;
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = w;
+  maskCanvas.height = h;
+  const mctx = maskCanvas.getContext('2d');
+  const maskImageData = mctx.createImageData(w, h);
+  const mdata = maskImageData.data;
+
+  const totalPixels = w * h;
+  let fgPixels = 0;
+  let transparentPixels = 0;
+  for (let i = 0; i < totalPixels; i++) {
+    const p = i * 4;
+    const alpha = srcData[p + 3];
+    if (alpha > 127) fgPixels++;
+    if (alpha < 128) transparentPixels++;
+    mdata[p] = 28;
+    mdata[p + 1] = 22;
+    mdata[p + 2] = 16;
+    mdata[p + 3] = alpha;
+  }
+  mctx.putImageData(maskImageData, 0, 0);
+
+  const coverageRatio = fgPixels / totalPixels;
+  const transparentRatio = transparentPixels / totalPixels;
+  if (transparentRatio < 0.01 || coverageRatio < 0.01) {
+    throw new Error('Invalid image response: background was not removed cleanly.');
+  }
+
+  return {
+    maskDataUrl: maskCanvas.toDataURL('image/png'),
+    coverageRatio,
+  };
+}
+
 /**
  * Shared real AI Image Studio workspace (BiRefNet + OpenCV via backend FastAPI).
  * Used both standalone at `/ai-image-studio` and embedded as Step 2 of `/add-product`.
@@ -88,6 +143,8 @@ export function ImageStudioWorkspace({
     checked: false,
     configured: false,
     online: false,
+    status: 'checking',
+    error: null,
     model: null,
     modelLoaded: false,
     missingConfig: null,
@@ -96,6 +153,7 @@ export function ImageStudioWorkspace({
 
   const replaceInputRef = useRef(null);
   const objectUrlRef = useRef(null);
+  const cutoutObjectUrlRef = useRef(null);
   const isolationRunRef = useRef(0);
   const autoProcessedRef = useRef(false);
 
@@ -110,38 +168,70 @@ export function ImageStudioWorkspace({
     }
   }, [embedded, initialImage?.url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Check real backend + FastAPI AI service status
+  // Check real backend + FastAPI AI service status (and poll gently while BiRefNet warms up)
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE}/api/ai/status`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        if (!active || !body?.data) return;
-        setStudioBackend({
-          checked: true,
-          configured: Boolean(body.data.imageStudioServiceConfigured),
-          online: Boolean(body.data.imageStudioOnline),
-          model: body.data.imageStudioModel || null,
-          modelLoaded: Boolean(body.data.imageStudioModelLoaded),
-          missingConfig: body.data.imageStudioMissingConfig || null,
-          missingDependencies: body.data.imageStudioMissingDependencies || [],
-        });
-      })
-      .catch(() => {
-        if (active) {
+    let pollTimer = null;
+
+    const checkStatus = () => {
+      fetch(`${API_BASE}/api/ai/status`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body) => {
+          if (!active) return;
+          if (!body?.data) {
+            setStudioBackend({
+              checked: true,
+              configured: false,
+              online: false,
+              status: 'offline',
+              error: 'Backend AI status check failed.',
+              model: null,
+              modelLoaded: false,
+              missingConfig: null,
+              missingDependencies: [],
+            });
+            return;
+          }
+          const d = body.data;
+          const nextStatus =
+            d.imageStudioStatus ||
+            (d.imageStudioOnline ? 'ready' : d.imageStudioMissingConfig ? 'unconfigured' : 'offline');
           setStudioBackend({
             checked: true,
-            configured: false,
-            online: false,
-            model: null,
-            modelLoaded: false,
-            missingConfig: null,
-            missingDependencies: [],
+            configured: Boolean(d.imageStudioServiceConfigured),
+            online: Boolean(d.imageStudioOnline),
+            status: nextStatus,
+            error: d.imageStudioError || null,
+            model: d.imageStudioModel || null,
+            modelLoaded: Boolean(d.imageStudioModelLoaded),
+            missingConfig: d.imageStudioMissingConfig || null,
+            missingDependencies: d.imageStudioMissingDependencies || [],
           });
-        }
-      });
+          if (nextStatus === 'loading' && active) {
+            pollTimer = setTimeout(checkStatus, 4000);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setStudioBackend({
+              checked: true,
+              configured: false,
+              online: false,
+              status: 'offline',
+              error: 'Backend server is unreachable.',
+              model: null,
+              modelLoaded: false,
+              missingConfig: null,
+              missingDependencies: [],
+            });
+          }
+        });
+    };
+
+    checkStatus();
     return () => {
       active = false;
+      if (pollTimer) clearTimeout(pollTimer);
     };
   }, [statusCheckVersion]);
 
@@ -158,24 +248,35 @@ export function ImageStudioWorkspace({
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      // In embedded mode, AddProduct may still hold cutoutObjectUrl inside productDraft across steps.
+      if (!embedded && cutoutObjectUrlRef.current) {
+        URL.revokeObjectURL(cutoutObjectUrlRef.current);
+      }
     };
-  }, []);
+  }, [embedded]);
 
   const activePreset =
     STUDIO_PRESETS.find((p) => p.id === presetId) || STUDIO_PRESETS[0];
   const activeFormat =
     OUTPUT_FORMATS.find((f) => f.id === formatId) || OUTPUT_FORMATS[0];
 
-  const runIsolation = async (src) => {
-    if (!src) return;
+  const runIsolation = async (imageInput) => {
+    const targetImg =
+      typeof imageInput === 'string'
+        ? { url: imageInput, name: productImage?.name || 'product.jpg', file: productImage?.file || null }
+        : imageInput || productImage;
+    if (!targetImg?.url && !targetImg?.file) return;
+
     if (studioBackend.checked && (!studioBackend.configured || !studioBackend.online)) {
       setIsolation(null);
       setIsolationError(
-        studioBackend.missingConfig
-          ? 'AI Image Service unavailable. Set AI_SERVICE_URL on the backend to the FastAPI BiRefNet service.'
-          : studioBackend.missingDependencies.length
-            ? `AI Image Service unavailable. Install the missing Python dependencies: ${studioBackend.missingDependencies.join(', ')}.`
-            : 'AI Image Service unavailable. The Python FastAPI BiRefNet/OpenCV service is not reachable.'
+        studioBackend.status === 'loading'
+          ? 'BiRefNet model is still loading. Wait a moment and retry.'
+          : studioBackend.missingConfig
+            ? 'AI service is not configured. Set AI_SERVICE_URL on the backend.'
+            : studioBackend.missingDependencies.length
+              ? `BiRefNet dependencies are missing: ${studioBackend.missingDependencies.join(', ')}.`
+              : studioBackend.error || 'AI service is not running or unreachable.'
       );
       return;
     }
@@ -186,56 +287,95 @@ export function ImageStudioWorkspace({
 
     let ctrl;
     let timer;
+    let nextCutoutUrl = null;
     try {
       ctrl = new AbortController();
-      timer = setTimeout(() => ctrl.abort(), 190000);
-      const blob = await fetch(src).then((r) => r.blob());
-      const b64 = await blobToDataUrl(blob);
-      const normalizedShadow = Math.max(
-        0,
-        Math.min(0.8, (Number(shadow.opacity ?? 28) || 0) / 100)
-      );
+      timer = setTimeout(() => ctrl.abort(), 215000);
 
-      const resp = await apiRequest('/api/ai/image-studio/process', {
-        method: 'POST',
-        body: {
-          image_base64: b64,
-          preset_id: presetId,
-          brightness: lighting.brightness ?? 100,
-          contrast: lighting.contrast ?? 100,
-          shadow_strength: normalizedShadow,
-        },
-        signal: ctrl.signal,
-        timeoutMs: 185000,
-      });
-
-      const body = await resp.json().catch(() => ({}));
-      if (runId !== isolationRunRef.current) return;
-      if (!body?.data?.cutout_data_url || !body?.data?.mask_data_url) {
-        throw new Error(
-          body?.message ||
-            'Could not isolate the product cleanly. Please retry or use another image.'
-        );
+      let uploadFile = targetImg.file instanceof File || targetImg.file instanceof Blob
+        ? targetImg.file
+        : null;
+      if (!uploadFile) {
+        let fetched;
+        try {
+          fetched = await fetch(targetImg.url);
+        } catch {
+          throw new Error('Image upload failed. Could not read the selected product photo.');
+        }
+        if (!fetched.ok) {
+          throw new Error('Image upload failed. Could not read the selected product photo.');
+        }
+        const blob = await fetched.blob();
+        uploadFile = new File([blob], targetImg.name || 'product.jpg', {
+          type: blob.type || 'image/jpeg',
+        });
       }
 
-      const d = body.data;
+      const formData = new FormData();
+      formData.append('image', uploadFile);
+
+      // Do not set Content-Type manually so the browser includes the multipart boundary.
+      const resp = await apiRequest('/api/ai/image-studio/remove-background', {
+        method: 'POST',
+        body: formData,
+        signal: ctrl.signal,
+        timeoutMs: 210000,
+      });
+
+      const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('image/png')) {
+        throw new Error('Invalid image response. Expected a transparent PNG cutout.');
+      }
+
+      const pngBlob = await resp.blob();
+      if (!pngBlob || pngBlob.size === 0) {
+        throw new Error('Invalid image response. Returned PNG was empty.');
+      }
+
+      nextCutoutUrl = URL.createObjectURL(pngBlob);
+      const { maskDataUrl, coverageRatio: measuredCoverage } = await buildAlphaMaskFromCutoutUrl(nextCutoutUrl);
+      if (runId !== isolationRunRef.current) {
+        URL.revokeObjectURL(nextCutoutUrl);
+        return;
+      }
+
+      if (cutoutObjectUrlRef.current && cutoutObjectUrlRef.current !== nextCutoutUrl) {
+        URL.revokeObjectURL(cutoutObjectUrlRef.current);
+      }
+      cutoutObjectUrlRef.current = nextCutoutUrl;
+
+      const headerCoverage = Number(resp.headers.get('x-coverage-ratio'));
+      const providerHeader = resp.headers.get('x-ai-provider') || 'birefnet-opencv';
+
       setIsolation({
-        cutoutDataUrl: d.cutout_data_url,
-        maskDataUrl: d.mask_data_url,
+        cutoutDataUrl: nextCutoutUrl,
+        cutoutBlob: pngBlob,
+        maskDataUrl,
         cutoutCanvas: null,
         maskCanvas: null,
         confidence: 'high',
-        coverageRatio: Number(d.coverage_ratio) || 0,
-        method: d.provider === 'birefnet-opencv' ? 'birefnet-opencv' : 'ai-segmentation',
+        coverageRatio: Number.isFinite(headerCoverage) && headerCoverage > 0 ? headerCoverage : measuredCoverage,
+        method: providerHeader === 'birefnet-opencv' ? 'birefnet-opencv' : 'ai-segmentation',
       });
-      setStudioBackend((prev) => ({ ...prev, modelLoaded: true, online: true }));
+      nextCutoutUrl = null;
+      setViewMode('studio');
+      setStudioBackend((prev) => ({
+        ...prev,
+        checked: true,
+        configured: true,
+        online: true,
+        status: 'ready',
+        error: null,
+        modelLoaded: true,
+      }));
     } catch (err) {
+      if (nextCutoutUrl) URL.revokeObjectURL(nextCutoutUrl);
       if (runId !== isolationRunRef.current) return;
       setIsolation(null);
       setIsolationError(
         err?.name === 'AbortError'
-          ? 'Processing is taking longer than expected. Please try again.'
-          : err?.message || 'Could not isolate the product cleanly. Please retry or use another image.'
+          ? 'Background removal request timed out. Please try again.'
+          : err?.message || 'Background removal request failed.'
       );
     } finally {
       if (timer) clearTimeout(timer);
@@ -248,15 +388,16 @@ export function ImageStudioWorkspace({
     if (embedded) return;
     const handedOff = loadStudioSourceImage();
     if (!handedOff?.url) return;
-    setProductImage({
+    const handoffImg = {
       name: handedOff.name || 'product-photo.jpg',
       size: 'From Add Product',
       resolution: 'Ready',
       url: handedOff.url,
-    });
+    };
+    setProductImage(handoffImg);
     if (!autoProcessedRef.current) {
       autoProcessedRef.current = true;
-      runIsolation(handedOff.url);
+      runIsolation(handoffImg);
     }
   }, [embedded]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -289,7 +430,7 @@ export function ImageStudioWorkspace({
       onReplaceOriginal(nextImg);
     }
     if (studioBackend.online && studioBackend.configured) {
-      runIsolation(nextImg.url);
+      runIsolation(nextImg);
     }
   };
 
@@ -489,6 +630,7 @@ export function ImageStudioWorkspace({
   const hasImage = Boolean(productImage?.url);
   const isCentered = Math.abs(transform.x) <= 4 && Math.abs(transform.y) <= 4;
   const isBalanced = lighting.brightness >= 80 && lighting.brightness <= 120;
+  const aiLoading = studioBackend.checked && studioBackend.status === 'loading';
   const aiUnavailable =
     studioBackend.checked && (!studioBackend.online || !studioBackend.configured);
   const viewTabs = [
@@ -516,16 +658,18 @@ export function ImageStudioWorkspace({
         <div className="space-y-0.5">
           <p className="text-xs text-[#7A6F62]">
             {studioBackend.online
-              ? `Connected to Python FastAPI BiRefNet + OpenCV (${studioBackend.model || 'BiRefNet'})${studioBackend.modelLoaded ? ' · model loaded' : ' · model initializes on first use'}.`
+              ? `AI service ready — ${studioBackend.model || 'BiRefNet'} loaded`
               : studioBackend.checked
-                ? studioBackend.missingConfig
-                  ? `AI Service unavailable — missing ${studioBackend.missingConfig}.`
-                  : studioBackend.missingDependencies.length
-                    ? `AI Service unavailable — missing Python packages: ${studioBackend.missingDependencies.join(', ')}.`
-                    : 'AI Service unavailable — Python FastAPI BiRefNet/OpenCV is unreachable.'
-                : 'Checking Python BiRefNet/OpenCV segmentation service…'}
+                ? studioBackend.status === 'loading'
+                  ? 'Checking AI service... (BiRefNet model is loading)'
+                  : studioBackend.missingConfig
+                    ? `AI service unavailable — missing ${studioBackend.missingConfig}.`
+                    : studioBackend.missingDependencies.length
+                      ? `AI service unavailable — missing Python packages: ${studioBackend.missingDependencies.join(', ')}.`
+                      : `AI service unavailable — ${studioBackend.error || 'Python FastAPI BiRefNet/OpenCV is unreachable.'}`
+                : 'Checking AI service...'}
           </p>
-          {studioBackend.checked && !studioBackend.online && (
+          {studioBackend.checked && !studioBackend.online && studioBackend.status !== 'loading' && (
             <button
               type="button"
               onClick={() => setStatusCheckVersion((v) => v + 1)}
@@ -629,7 +773,7 @@ export function ImageStudioWorkspace({
                   {isIsolating ? (
                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#B8502C]">
                       <Loader2 className="h-3 w-3 animate-spin" />
-                      Processing…
+                      Removing background…
                     </span>
                   ) : isolation ? (
                     <span className="rounded-full bg-[#E2ECE8] px-2 py-0.5 text-[10px] font-semibold text-[#1F3B34]">
@@ -640,11 +784,13 @@ export function ImageStudioWorkspace({
 
                 {aiUnavailable && (
                   <p className="rounded-xl border border-[#EFE3CC] bg-[#FCF8F0] px-3 py-2 text-[11px] leading-relaxed text-[#7D5B26]">
-                    {studioBackend.missingConfig
-                      ? 'AI Image Service unavailable. Set AI_SERVICE_URL on the backend.'
-                      : studioBackend.missingDependencies.length
-                        ? `AI Image Service unavailable. Missing Python packages: ${studioBackend.missingDependencies.join(', ')}.`
-                        : 'AI Image Service unavailable. Start the Python FastAPI BiRefNet service and verify its health endpoint.'}
+                    {aiLoading
+                      ? 'BiRefNet model is loading. Remove Background will enable automatically once ready.'
+                      : studioBackend.missingConfig
+                        ? 'AI service unavailable. Set AI_SERVICE_URL on the backend.'
+                        : studioBackend.missingDependencies.length
+                          ? `AI service unavailable. Missing Python packages: ${studioBackend.missingDependencies.join(', ')}.`
+                          : studioBackend.error || 'AI service is not running. Start the Python FastAPI BiRefNet service and verify GET /health.'}
                   </p>
                 )}
 
@@ -653,10 +799,10 @@ export function ImageStudioWorkspace({
                   variant={isolation ? 'outline' : 'primary'}
                   size="sm"
                   disabled={isIsolating || aiUnavailable}
-                  onClick={() => runIsolation(productImage.url)}
+                  onClick={() => runIsolation(productImage)}
                   className="w-full"
                 >
-                  {isIsolating ? 'Processing product image...' : isolation ? 'Re-run Background Removal' : 'Remove Background'}
+                  {isIsolating ? 'Removing background…' : isolation ? 'Re-run Background Removal' : 'Remove Background'}
                 </Button>
               </div>
             </div>
@@ -712,7 +858,7 @@ export function ImageStudioWorkspace({
                   className="mb-3 flex items-center gap-2 rounded-xl border border-[#E5D3B0] bg-[#FCF9F1] px-3.5 py-2.5 text-xs font-semibold text-[#7D5B26]"
                 >
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                  <span>Processing product image... (BiRefNet CPU inference may take ~30–90s on first run)</span>
+                  <span>Removing background… (BiRefNet CPU inference may take ~30–90s)</span>
                 </div>
               )}
 
@@ -725,7 +871,7 @@ export function ImageStudioWorkspace({
                     variant="outline"
                     size="sm"
                     disabled={isIsolating}
-                    onClick={() => runIsolation(productImage.url)}
+                    onClick={() => runIsolation(productImage)}
                   >
                     Retry
                   </Button>
